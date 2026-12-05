@@ -44,6 +44,21 @@ export default defineConfig({
         rules: { "effect/prefer-match-over-switch": "off" },
       },
       {
+        // A verbatim copy of slop-cricket's ragdoll solver, the reference
+        // `Xpbd` is tested against: kept as written so the two can be diffed.
+        files: ["packages/effect-physics/tests/reference/**"],
+        rules: {
+          "effect/avoid-non-null-assertion": "off",
+          "effect/no-conditional-empty-object-spread": "off",
+          "effect/prefer-option-over-null": "off",
+        },
+      },
+      {
+        // The allocation tests read V8's GC profiler, which only Node has.
+        files: ["packages/effect-physics/tests/allocation.test.ts"],
+        rules: { "effect/avoid-node-imports": "off" },
+      },
+      {
         files: ["**/tests/**"],
         rules: {
           // Tests walk fixed-size arrays and check each element.

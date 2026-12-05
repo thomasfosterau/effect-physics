@@ -1,0 +1,368 @@
+import { assert, describe, it } from "@effect/vitest";
+import type * as Types from "effect/Types";
+import * as Narrowphase from "../src/Narrowphase.ts";
+import * as Xpbd from "../src/Xpbd.ts";
+import * as Reference from "./reference/ragdoll.ts";
+
+const LIMP = { omega: 0, zeta: 0 };
+const IDENTITY = [0, 0, 0, 1];
+const axisAngle = (x: number, y: number, z: number, angle: number) => {
+  const s = Math.sin(angle / 2);
+  return [x * s, y * s, z * s, Math.cos(angle / 2)];
+};
+
+interface JointSpec {
+  readonly target?: ReadonlyArray<number>;
+  readonly muscle?: Xpbd.Muscle;
+  readonly hinge?: {
+    readonly axis: ReadonlyArray<number>;
+    readonly min: number;
+    readonly max: number;
+  };
+  readonly cone?: number;
+}
+
+/** slop-cricket's test scene: two 0.4 m rods, one above the other, joined end to end at y = 1. */
+const twoRods = (spec: JointSpec = {}, support = { omega: 60, zeta: 1 }) => {
+  const world = Xpbd.make({ friction: 0.8 });
+  const upper = Xpbd.addCapsule(world, {
+    mass: 4,
+    a: [0, -0.2, 0],
+    b: [0, 0.2, 0],
+    radius: 0.05,
+    position: [0, 1.2, 0],
+  });
+  const lower = Xpbd.addCapsule(world, {
+    mass: 2,
+    a: [0, -0.2, 0],
+    b: [0, 0.2, 0],
+    radius: 0.04,
+    position: [0, 0.8, 0],
+  });
+  const joint: Types.Mutable<Xpbd.Joint> = {
+    parent: upper,
+    child: lower,
+    inParent: [0, -0.2, 0],
+    inChild: [0, 0.2, 0],
+    target: Float64Array.from(spec.target ?? IDENTITY),
+    muscle: { ...(spec.muscle ?? LIMP) },
+  };
+  if (spec.hinge) joint.hinge = spec.hinge;
+  if (spec.cone) joint.cone = spec.cone;
+  world.joints.push(joint);
+  world.drives.push({
+    body: upper,
+    position: Float64Array.of(0, 1.2, 0),
+    orientation: Float64Array.from(IDENTITY),
+    muscle: { ...support },
+  });
+
+  const v = (a: ReadonlyArray<number>) => ({ x: a[0], y: a[1], z: a[2] });
+  const q = (a: ReadonlyArray<number>) => ({ x: a[0], y: a[1], z: a[2], w: a[3] });
+  const referenceJoint: Types.Mutable<Reference.Joint> = {
+    parent: 0,
+    child: 1,
+    inParent: v([0, -0.2, 0]),
+    inChild: v([0, 0.2, 0]),
+    target: q(spec.target ?? IDENTITY),
+    muscle: { ...(spec.muscle ?? LIMP) },
+  };
+  if (spec.hinge)
+    referenceJoint.hinge = { axis: v(spec.hinge.axis), min: spec.hinge.min, max: spec.hinge.max };
+  if (spec.cone) referenceJoint.cone = spec.cone;
+  const reference: Reference.Ragdoll = {
+    bodies: [
+      Reference.capsuleBody({
+        mass: 4,
+        a: v([0, -0.2, 0]),
+        b: v([0, 0.2, 0]),
+        radius: 0.05,
+        position: v([0, 1.2, 0]),
+      }),
+      Reference.capsuleBody({
+        mass: 2,
+        a: v([0, -0.2, 0]),
+        b: v([0, 0.2, 0]),
+        radius: 0.04,
+        position: v([0, 0.8, 0]),
+      }),
+    ],
+    joints: [referenceJoint],
+    root: 0,
+    support: { position: v([0, 1.2, 0]), orientation: q(IDENTITY), muscle: { ...support } },
+    gravity: 9.81,
+    friction: 0.8,
+  };
+  return { reference, world };
+};
+
+const run = (world: Xpbd.World, seconds: number, each?: () => void) => {
+  for (let t = 0; t < seconds; t += 1 / 60) {
+    Xpbd.step(world, 1 / 60);
+    each?.();
+  }
+};
+
+const gapOf = (world: Xpbd.World) => {
+  const joint = world.joints[0];
+  const a = Xpbd.pointOn(new Float64Array(3), world, joint.parent, joint.inParent);
+  const b = Xpbd.pointOn(new Float64Array(3), world, joint.child, joint.inChild);
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+};
+
+const relativeRotation = (world: Xpbd.World) =>
+  Xpbd.toRotationVector(
+    new Float64Array(3),
+    Xpbd.jointRotation(new Float64Array(4), world, world.joints[0]),
+  );
+
+/** Runs both solvers side by side and returns the largest difference in any body's state. */
+const divergence = (scene: ReturnType<typeof twoRods>, seconds: number) => {
+  const { reference, world } = scene;
+  let worst = 0;
+  for (let t = 0; t < seconds; t += 1 / 60) {
+    Xpbd.step(world, 1 / 60);
+    Reference.stepRagdoll(reference, 1 / 60);
+    reference.bodies.forEach((body, b) => {
+      const pairs: ReadonlyArray<[number, number]> = [
+        [body.position.x, world.position[3 * b]],
+        [body.position.y, world.position[3 * b + 1]],
+        [body.position.z, world.position[3 * b + 2]],
+        [body.orientation.x, world.orientation[4 * b]],
+        [body.orientation.y, world.orientation[4 * b + 1]],
+        [body.orientation.z, world.orientation[4 * b + 2]],
+        [body.orientation.w, world.orientation[4 * b + 3]],
+        [body.velocity.x, world.velocity[3 * b]],
+        [body.velocity.y, world.velocity[3 * b + 1]],
+        [body.angularVelocity.z, world.angularVelocity[3 * b + 2]],
+      ];
+      for (const [expected, actual] of pairs) worst = Math.max(worst, Math.abs(expected - actual));
+    });
+  }
+  return worst;
+};
+
+const strikeBoth = (
+  scene: ReturnType<typeof twoRods>,
+  body: number,
+  at: ReadonlyArray<number>,
+  impulse: ReadonlyArray<number>,
+) => {
+  Xpbd.strike(scene.world, body, at, impulse);
+  Reference.strike(
+    scene.reference,
+    body,
+    { x: at[0], y: at[1], z: at[2] },
+    { x: impulse[0], y: impulse[1], z: impulse[2] },
+  );
+};
+
+describe("matches slop-cricket's ragdoll", () => {
+  it("swinging limp", () => {
+    const scene = twoRods();
+    strikeBoth(scene, 1, [0, 0.6, 0], [3, 0, 0]);
+    assert.strictEqual(divergence(scene, 2), 0);
+  });
+
+  it("driven by a muscle", () => {
+    const scene = twoRods({ target: axisAngle(1, 0, 0, 0.8), muscle: { omega: 40, zeta: 1 } });
+    assert.strictEqual(divergence(scene, 1.5), 0);
+  });
+
+  it("held by a hinge", () => {
+    const scene = twoRods({ hinge: { axis: [1, 0, 0], min: -2.4, max: 0 } });
+    strikeBoth(scene, 1, [0, 0.6, 0], [1, 0, 4]);
+    assert.strictEqual(divergence(scene, 1.5), 0);
+  });
+
+  it("falling onto the ground with a cone limit", () => {
+    const scene = twoRods({ cone: 1.2 }, LIMP);
+    strikeBoth(scene, 0, [0, 1.4, 0], [2, 0, 0]);
+    assert.strictEqual(divergence(scene, 3), 0);
+  });
+});
+
+// slop-cricket's own ragdoll tests, on Xpbd.
+describe("joints", () => {
+  it("keeps a joint together while a limp limb swings", () => {
+    const { world } = twoRods();
+    Xpbd.strike(world, 1, [0, 0.6, 0], [3, 0, 0]);
+    let worst = 0;
+    run(world, 2, () => (worst = Math.max(worst, gapOf(world))));
+    assert.isBelow(worst, 0.002);
+    assert.isBelow(world.position[4], 1);
+  });
+
+  it("drives a joint to its muscle's target", () => {
+    const { world } = twoRods({ target: axisAngle(1, 0, 0, 0.8), muscle: { omega: 40, zeta: 1 } });
+    run(world, 1.5);
+    assert.isBelow(Math.abs(relativeRotation(world)[0] - 0.8), 0.08);
+  });
+
+  it("holds a hinge to its axis and its range", () => {
+    const { world } = twoRods({ hinge: { axis: [1, 0, 0], min: -2.4, max: 0 } });
+    Xpbd.strike(world, 1, [0, 0.6, 0], [1, 0, 4]);
+    let worst = 0;
+    run(world, 1.5, () => {
+      const r = relativeRotation(world);
+      worst = Math.max(worst, r[0], Math.abs(r[1]), Math.abs(r[2]));
+    });
+    assert.isBelow(worst, 0.05);
+  });
+
+  it("drops onto the ground and lies there without sinking in", () => {
+    const { world } = twoRods({ cone: 1.2 }, LIMP);
+    Xpbd.strike(world, 0, [0, 1.4, 0], [2, 0, 0]);
+    let low = Infinity;
+    run(world, 3, () => (low = Math.min(low, Xpbd.lowestClearance(world))));
+    assert.isAbove(low, -0.01);
+    for (let b = 0; b < 2; b++) {
+      assert.isBelow(world.position[3 * b + 1], 0.12);
+      const v = world.velocity;
+      assert.isBelow(Math.hypot(v[3 * b], v[3 * b + 1], v[3 * b + 2]), 0.05);
+    }
+  });
+});
+
+describe("long-running stability", () => {
+  it("a pile of logs between chocks stays piled, with bounded energy and overlap", () => {
+    // Rows of 4, 3, 2 and 1 logs, each resting in the groove of the two
+    // below, the bottom row held between two static logs.
+    const world = Xpbd.make({
+      collisions: true,
+      friction: 0.8,
+      contactIterations: 4,
+      rollingFriction: 0.05,
+    });
+    const r = 0.05;
+    for (const x of [-0.25, 0.25])
+      Xpbd.addCapsule(world, {
+        mass: Infinity,
+        a: [0, 0, -0.3],
+        b: [0, 0, 0.3],
+        radius: r,
+        position: [x, r, 0],
+      });
+    for (let row = 0; row < 4; row++)
+      for (let k = 0; k < 4 - row; k++)
+        Xpbd.addCapsule(world, {
+          mass: 1,
+          a: [0, 0, -0.25],
+          b: [0, 0, 0.25],
+          radius: r,
+          position: [-0.15 + row * r + k * 2 * r, r + row * r * Math.sqrt(3), 0],
+        });
+    const start = Float64Array.from(world.position.subarray(0, 3 * world.count));
+    const a = new Float64Array(7);
+    const b = new Float64Array(7);
+    const first = new Float64Array(7);
+    const second = new Float64Array(7);
+    const capsule = (i: number, out: Float64Array) => {
+      Xpbd.pointOn(out.subarray(0, 3), world, i, world.ends.subarray(6 * i, 6 * i + 3));
+      Xpbd.pointOn(out.subarray(3, 6), world, i, world.ends.subarray(6 * i + 3, 6 * i + 6));
+      out[6] = world.radius[i];
+    };
+    let deepest = 0;
+    let lowest = Infinity;
+    let energy = 0;
+    // Thirty seconds of simulated time.
+    for (let frame = 0; frame < 1800; frame++) {
+      Xpbd.step(world, 1 / 60, 10);
+      lowest = Math.min(lowest, Xpbd.lowestClearance(world));
+      if (frame >= 60) energy = Math.max(energy, Xpbd.kineticEnergy(world));
+      if (frame % 60 === 59)
+        for (let i = 0; i < world.count; i++)
+          for (let j = i + 1; j < world.count; j++) {
+            capsule(i, a);
+            capsule(j, b);
+            const count = Narrowphase.capsuleCapsuleManifold(first, second, a, b);
+            if (count > 0) deepest = Math.max(deepest, first[3]);
+            if (count > 1) deepest = Math.max(deepest, second[3]);
+          }
+    }
+    assert.isAbove(lowest, -0.002);
+    assert.isBelow(deepest, 0.002);
+    // Settled within a second, and never stirred up again.
+    assert.isBelow(energy, 1e-4);
+    // Nothing fell or rolled out of the pile. (Single-pass friction lets
+    // logs creep a little along their own length, which this allows.)
+    for (let i = 0; i < world.count; i++) {
+      assert.isBelow(Math.abs(world.position[3 * i] - start[3 * i]), 0.01, `log ${i} x`);
+      assert.isBelow(Math.abs(world.position[3 * i + 1] - start[3 * i + 1]), 0.005, `log ${i} y`);
+      assert.isBelow(Math.abs(world.position[3 * i + 2] - start[3 * i + 2]), 0.1, `log ${i} z`);
+    }
+  }, 60_000);
+
+  it("a limp pendulum chain neither gains energy nor comes apart", () => {
+    const world = Xpbd.make({ ground: false });
+    const anchor = Xpbd.addSphere(world, { mass: Infinity, radius: 0.01, position: [0, 0, 0] });
+    let previous = anchor;
+    const links = 5;
+    for (let k = 0; k < links; k++) {
+      const link = Xpbd.addCapsule(world, {
+        mass: 1,
+        a: [-0.1, 0, 0],
+        b: [0.1, 0, 0],
+        radius: 0.02,
+        position: [0.1 + 0.2 * k, 0, 0],
+      });
+      world.joints.push({
+        parent: previous,
+        child: link,
+        inParent: previous === anchor ? [0, 0, 0] : [0.1, 0, 0],
+        inChild: [-0.1, 0, 0],
+        target: Float64Array.from(IDENTITY),
+        muscle: { ...LIMP },
+      });
+      previous = link;
+    }
+    const total = () => Xpbd.kineticEnergy(world) + Xpbd.potentialEnergy(world);
+    const initial = total();
+    let highest = -Infinity;
+    let worstGap = 0;
+    const p = new Float64Array(3);
+    const c = new Float64Array(3);
+    for (let frame = 0; frame < 1800; frame++) {
+      Xpbd.step(world, 1 / 60);
+      highest = Math.max(highest, total());
+      for (const joint of world.joints) {
+        Xpbd.pointOn(p, world, joint.parent, joint.inParent);
+        Xpbd.pointOn(c, world, joint.child, joint.inChild);
+        worstGap = Math.max(worstGap, Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]));
+      }
+    }
+    // XPBD loses a little energy; it must never gain any.
+    assert.isBelow(highest, initial + 1e-6);
+    assert.isBelow(worstGap, 0.005);
+    // The static anchor never moves.
+    assert.deepStrictEqual(Array.from(world.position.subarray(0, 3)), [0, 0, 0]);
+  });
+});
+
+describe("distance constraints", () => {
+  it("a stiff rope holds its length; a compliant one stretches under load", () => {
+    const hang = (compliance: number) => {
+      const world = Xpbd.make({ ground: false });
+      const ball = Xpbd.addSphere(world, { mass: 2, radius: 0.05, position: [0, -1, 0] });
+      world.distances.push({
+        a: -1,
+        b: ball,
+        pointA: [0, 0, 0],
+        pointB: [0, 0, 0],
+        length: 1,
+        compliance,
+      });
+      // The length averaged over many undamped bounces: where it would rest.
+      let sum = 0;
+      let frames = 0;
+      run(world, 10, () => {
+        sum -= world.position[1];
+        frames++;
+      });
+      return sum / frames;
+    };
+    assert.isBelow(Math.abs(hang(0) - 1), 1e-4);
+    // At rest the spring carries the weight: stretch = m·g·α.
+    assert.isBelow(Math.abs(hang(0.01) - (1 + 2 * 9.81 * 0.01)), 0.01);
+  });
+});

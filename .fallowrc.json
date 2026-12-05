@@ -1,7 +1,12 @@
 {
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
   // Every PascalCase module is a public subpath.
-  "entry": ["packages/*/src/[A-Z]*.ts", "packages/*/tests/**/*.test.ts", "**/vite.config.ts"],
+  "entry": [
+    "packages/*/src/[A-Z]*.ts",
+    "packages/*/tests/**/*.test.ts",
+    "packages/*/tests/**/*.bench.ts",
+    "**/vite.config.ts"
+  ],
   // The Effect language service plugin named in tsconfig.json comes from @effect/tsgo.
   "ignoreDependencies": ["@effect/language-service"],
   "duplicates": {
@@ -10,8 +15,13 @@
     // and Quaternion share shapes (records, `set`, component-wise maths),
     // Euler and Quaternion read the same nine matrix entries, and each
     // Vector3Columns loop is its own pass over the columns. A shared helper
-    // would add a call or a loop per vector on the hot path.
+    // would add a call or a loop per vector on the hot path. Likewise the
+    // noise samplers each hash their own lattice corners inline, and
+    // fractal2 and fractal3 differ only in the sampler's arity.
     "ignoredClones": [
+      "dup:1e45cca9:2",
+      "dup:7bf86104:2",
+      "dup:02a09c9b:2",
       "dup:dabc2185:2",
       "dup:b31653e1:2",
       "dup:bf0783a5:3",

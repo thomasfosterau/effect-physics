@@ -1,7 +1,7 @@
 {
   "name": "@thomasfosterau/effect-physics",
   "version": "0.1.0",
-  "description": "three.js-style geometry for Effect: vectors, quaternions, matrices, bounds and colours over typed arrays.",
+  "description": "three.js-style geometry and simulation for Effect: vectors, quaternions, matrices, bounds and colours over typed arrays, ODE integrators and noise.",
   "keywords": [
     "effect",
     "geometry",
@@ -37,6 +37,11 @@
       "effect-physics-source": "./src/Box3.ts",
       "types": "./dist/Box3.d.ts",
       "default": "./dist/Box3.js"
+    },
+    "./Broadphase": {
+      "effect-physics-source": "./src/Broadphase.ts",
+      "types": "./dist/Broadphase.d.ts",
+      "default": "./dist/Broadphase.js"
     },
     "./Color": {
       "effect-physics-source": "./src/Color.ts",
@@ -78,6 +83,21 @@
       "types": "./dist/Matrix4.d.ts",
       "default": "./dist/Matrix4.js"
     },
+    "./Narrowphase": {
+      "effect-physics-source": "./src/Narrowphase.ts",
+      "types": "./dist/Narrowphase.d.ts",
+      "default": "./dist/Narrowphase.js"
+    },
+    "./Noise": {
+      "effect-physics-source": "./src/Noise.ts",
+      "types": "./dist/Noise.d.ts",
+      "default": "./dist/Noise.js"
+    },
+    "./Ode": {
+      "effect-physics-source": "./src/Ode.ts",
+      "types": "./dist/Ode.d.ts",
+      "default": "./dist/Ode.js"
+    },
     "./Plane": {
       "effect-physics-source": "./src/Plane.ts",
       "types": "./dist/Plane.d.ts",
@@ -118,6 +138,11 @@
       "types": "./dist/Vector4.d.ts",
       "default": "./dist/Vector4.js"
     },
+    "./Xpbd": {
+      "effect-physics-source": "./src/Xpbd.ts",
+      "types": "./dist/Xpbd.d.ts",
+      "default": "./dist/Xpbd.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -125,7 +150,8 @@
   },
   "scripts": {
     "build": "vp pack",
-    "test": "vp test"
+    "test": "vp test",
+    "bench": "for file in tests/*.bench.ts; do node \"$file\"; done"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
