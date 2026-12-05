@@ -38,11 +38,6 @@
       "types": "./dist/Box3.d.ts",
       "default": "./dist/Box3.js"
     },
-    "./Broadphase": {
-      "effect-physics-source": "./src/Broadphase.ts",
-      "types": "./dist/Broadphase.d.ts",
-      "default": "./dist/Broadphase.js"
-    },
     "./Color": {
       "effect-physics-source": "./src/Color.ts",
       "types": "./dist/Color.d.ts",
@@ -82,11 +77,6 @@
       "effect-physics-source": "./src/Matrix4.ts",
       "types": "./dist/Matrix4.d.ts",
       "default": "./dist/Matrix4.js"
-    },
-    "./Narrowphase": {
-      "effect-physics-source": "./src/Narrowphase.ts",
-      "types": "./dist/Narrowphase.d.ts",
-      "default": "./dist/Narrowphase.js"
     },
     "./Noise": {
       "effect-physics-source": "./src/Noise.ts",
@@ -137,11 +127,6 @@
       "effect-physics-source": "./src/Vector4.ts",
       "types": "./dist/Vector4.d.ts",
       "default": "./dist/Vector4.js"
-    },
-    "./Xpbd": {
-      "effect-physics-source": "./src/Xpbd.ts",
-      "types": "./dist/Xpbd.d.ts",
-      "default": "./dist/Xpbd.js"
     },
     "./package.json": "./package.json"
   },
