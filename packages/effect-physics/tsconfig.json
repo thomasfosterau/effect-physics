@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src"],
+  "compilerOptions": {
+    // Every value here has a fixed layout (a Vector3 is three numbers), so an
+    // index is in range by construction; checking each read would mean a `!`
+    // on every component.
+    "noUncheckedIndexedAccess": false,
+    "types": []
+  }
+}

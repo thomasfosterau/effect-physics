@@ -1,0 +1,143 @@
+{
+  "name": "@thomasfosterau/effect-physics",
+  "version": "0.0.0",
+  "description": "three.js-style geometry for Effect: vectors, quaternions, matrices, bounds and colours over typed arrays.",
+  "keywords": [
+    "effect",
+    "geometry",
+    "matrix",
+    "physics",
+    "quaternion",
+    "three",
+    "vector"
+  ],
+  "homepage": "https://github.com/thomasfosterau/effect-physics#readme",
+  "bugs": {
+    "url": "https://github.com/thomasfosterau/effect-physics/issues"
+  },
+  "license": "MIT",
+  "author": "Thomas Foster",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thomasfosterau/effect-physics.git",
+    "directory": "packages/effect-physics"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "effect-physics-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./Box3": {
+      "effect-physics-source": "./src/Box3.ts",
+      "types": "./dist/Box3.d.ts",
+      "default": "./dist/Box3.js"
+    },
+    "./Color": {
+      "effect-physics-source": "./src/Color.ts",
+      "types": "./dist/Color.d.ts",
+      "default": "./dist/Color.js"
+    },
+    "./DataUtils": {
+      "effect-physics-source": "./src/DataUtils.ts",
+      "types": "./dist/DataUtils.d.ts",
+      "default": "./dist/DataUtils.js"
+    },
+    "./Euler": {
+      "effect-physics-source": "./src/Euler.ts",
+      "types": "./dist/Euler.d.ts",
+      "default": "./dist/Euler.js"
+    },
+    "./Floats": {
+      "effect-physics-source": "./src/Floats.ts",
+      "types": "./dist/Floats.d.ts",
+      "default": "./dist/Floats.js"
+    },
+    "./Frustum": {
+      "effect-physics-source": "./src/Frustum.ts",
+      "types": "./dist/Frustum.d.ts",
+      "default": "./dist/Frustum.js"
+    },
+    "./MathUtils": {
+      "effect-physics-source": "./src/MathUtils.ts",
+      "types": "./dist/MathUtils.d.ts",
+      "default": "./dist/MathUtils.js"
+    },
+    "./Matrix3": {
+      "effect-physics-source": "./src/Matrix3.ts",
+      "types": "./dist/Matrix3.d.ts",
+      "default": "./dist/Matrix3.js"
+    },
+    "./Matrix4": {
+      "effect-physics-source": "./src/Matrix4.ts",
+      "types": "./dist/Matrix4.d.ts",
+      "default": "./dist/Matrix4.js"
+    },
+    "./Plane": {
+      "effect-physics-source": "./src/Plane.ts",
+      "types": "./dist/Plane.d.ts",
+      "default": "./dist/Plane.js"
+    },
+    "./Quaternion": {
+      "effect-physics-source": "./src/Quaternion.ts",
+      "types": "./dist/Quaternion.d.ts",
+      "default": "./dist/Quaternion.js"
+    },
+    "./Ray": {
+      "effect-physics-source": "./src/Ray.ts",
+      "types": "./dist/Ray.d.ts",
+      "default": "./dist/Ray.js"
+    },
+    "./Sphere": {
+      "effect-physics-source": "./src/Sphere.ts",
+      "types": "./dist/Sphere.d.ts",
+      "default": "./dist/Sphere.js"
+    },
+    "./Vector2": {
+      "effect-physics-source": "./src/Vector2.ts",
+      "types": "./dist/Vector2.d.ts",
+      "default": "./dist/Vector2.js"
+    },
+    "./Vector3": {
+      "effect-physics-source": "./src/Vector3.ts",
+      "types": "./dist/Vector3.d.ts",
+      "default": "./dist/Vector3.js"
+    },
+    "./Vector3Columns": {
+      "effect-physics-source": "./src/Vector3Columns.ts",
+      "types": "./dist/Vector3Columns.d.ts",
+      "default": "./dist/Vector3Columns.js"
+    },
+    "./Vector4": {
+      "effect-physics-source": "./src/Vector4.ts",
+      "types": "./dist/Vector4.d.ts",
+      "default": "./dist/Vector4.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "test": "vp test"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "@types/three": "catalog:",
+    "effect": "catalog:",
+    "three": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "effect": "catalog:peers"
+  }
+}
