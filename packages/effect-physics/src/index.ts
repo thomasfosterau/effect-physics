@@ -25,6 +25,12 @@ export * as Matrix3 from "./Matrix3.ts";
 /** Column-major 4×4 matrices: transforms and projections. */
 export * as Matrix4 from "./Matrix4.ts";
 
+/** Seeded value, Perlin and simplex noise in 2D and 3D, with fractal sums. */
+export * as Noise from "./Noise.ts";
+
+/** ODE integrators: semi-implicit Euler, RK4 and adaptive Dormand–Prince RK45. */
+export * as Ode from "./Ode.ts";
+
 /** Planes. */
 export * as Plane from "./Plane.ts";
 

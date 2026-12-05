@@ -15,6 +15,8 @@ export default defineConfig({
       MathUtils: "src/MathUtils.ts",
       Matrix3: "src/Matrix3.ts",
       Matrix4: "src/Matrix4.ts",
+      Noise: "src/Noise.ts",
+      Ode: "src/Ode.ts",
       Plane: "src/Plane.ts",
       Quaternion: "src/Quaternion.ts",
       Ray: "src/Ray.ts",

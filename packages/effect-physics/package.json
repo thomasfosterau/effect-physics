@@ -1,7 +1,7 @@
 {
   "name": "@thomasfosterau/effect-physics",
   "version": "0.1.0",
-  "description": "three.js-style geometry for Effect: vectors, quaternions, matrices, bounds and colours over typed arrays.",
+  "description": "three.js-style geometry and simulation for Effect: vectors, quaternions, matrices, bounds and colours over typed arrays, ODE integrators and noise.",
   "keywords": [
     "effect",
     "geometry",
@@ -78,6 +78,16 @@
       "types": "./dist/Matrix4.d.ts",
       "default": "./dist/Matrix4.js"
     },
+    "./Noise": {
+      "effect-physics-source": "./src/Noise.ts",
+      "types": "./dist/Noise.d.ts",
+      "default": "./dist/Noise.js"
+    },
+    "./Ode": {
+      "effect-physics-source": "./src/Ode.ts",
+      "types": "./dist/Ode.d.ts",
+      "default": "./dist/Ode.js"
+    },
     "./Plane": {
       "effect-physics-source": "./src/Plane.ts",
       "types": "./dist/Plane.d.ts",
@@ -125,7 +135,8 @@
   },
   "scripts": {
     "build": "vp pack",
-    "test": "vp test"
+    "test": "vp test",
+    "bench": "for file in tests/*.bench.ts; do node \"$file\"; done"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

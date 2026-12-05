@@ -20,14 +20,41 @@ Projections and frustums default to WebGPU's 0–1 clip depth; pass `Matrix4.Web
 
 ## Modules
 
-| Module                                      | What it is                                                       |
-| ------------------------------------------- | ---------------------------------------------------------------- |
-| `Vector2`, `Vector3`, `Vector4`             | Vectors                                                          |
-| `Vector3Columns`                            | Batch `Vector3` operations over structure-of-arrays columns      |
-| `Quaternion`, `Euler`                       | Rotations, including `Quaternion.integrate` for angular velocity |
-| `Matrix3`, `Matrix4`                        | Transforms, normal matrices, projections                         |
-| `Box3`, `Sphere`, `Plane`, `Ray`, `Frustum` | Bounds, intersections and culling                                |
-| `Color`                                     | Linear-light RGB with sRGB, hex, HSL and CSS conversions         |
-| `MathUtils`, `DataUtils`, `Floats`          | Scalar helpers, half floats, and the storage types               |
+| Module                                      | What it is                                                        |
+| ------------------------------------------- | ----------------------------------------------------------------- |
+| `Vector2`, `Vector3`, `Vector4`             | Vectors                                                           |
+| `Vector3Columns`                            | Batch `Vector3` operations over structure-of-arrays columns       |
+| `Quaternion`, `Euler`                       | Rotations, including `Quaternion.integrate` for angular velocity  |
+| `Matrix3`, `Matrix4`                        | Transforms, normal matrices, projections                          |
+| `Box3`, `Sphere`, `Plane`, `Ray`, `Frustum` | Bounds, intersections and culling                                 |
+| `Color`                                     | Linear-light RGB with sRGB, hex, HSL and CSS conversions          |
+| `MathUtils`, `DataUtils`, `Floats`          | Scalar helpers, half floats, and the storage types                |
+| `Ode`                                       | Semi-implicit Euler, RK4 and adaptive RK45 over typed-array state |
+| `Noise`                                     | Seeded value, Perlin and simplex noise in 2D and 3D, fractal sums |
 
 Each module is also its own subpath (`@thomasfosterau/effect-physics/Vector3`).
+
+## Simulation
+
+`Ode` integrates state held in typed arrays. A system owns its scratch arrays, so a step writes into your storage and allocates nothing:
+
+```ts
+import { Ode } from "@thomasfosterau/effect-physics";
+
+// A ball with quadratic drag, state [x, y, z, vx, vy, vz].
+const ball = Ode.fromSecondOrder((a, _x, v) => {
+  const drag = 0.02 * Math.hypot(v[0], v[1], v[2]);
+  a[0] = -drag * v[0];
+  a[1] = -drag * v[1] - 9.81;
+  a[2] = -drag * v[2];
+}, 3);
+
+const state = Float64Array.of(0, 1, 0, 30, 8, 2);
+// A Result: the run's stats, or an Rk45Error if the tolerance can't be met.
+// It stops at the first accepted step below the ground.
+const flight = Ode.rk45(state, ball, 0, 10, { rtol: 1e-8, onStep: (_t, y) => y[1] >= 0 });
+```
+
+`Noise` samples are pure functions of a permutation table: `Noise.fromSeed(42)`, `Noise.fromSource(generator)` for any `{ nextDouble(): number }`, or `Noise.improved`, Ken Perlin's reference table. `perlin3` with `improved` and `simplex2` / `simplex3` over the same table match three.js's `ImprovedNoise` and `SimplexNoise`.
+
+Benchmarks: `vp run bench` in this package (`node tests/<name>.bench.ts` for one).

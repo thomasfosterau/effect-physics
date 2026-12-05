@@ -44,6 +44,11 @@ export default defineConfig({
         rules: { "effect/prefer-match-over-switch": "off" },
       },
       {
+        // The allocation tests read V8's GC profiler, which only Node has.
+        files: ["packages/effect-physics/tests/allocation.test.ts"],
+        rules: { "effect/avoid-node-imports": "off" },
+      },
+      {
         files: ["**/tests/**"],
         rules: {
           // Tests walk fixed-size arrays and check each element.
