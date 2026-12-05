@@ -12,12 +12,12 @@ catalog:
   # `effect-tsgo patch` supports only the TypeScript, oxlint and tsrs versions
   # listed in its README; move it together with vite-plus and typescript.
   "@effect/tsgo": 0.74.1
-  "@effect/vitest": 4.1.7
+  "@effect/vitest": 4.2.0
   "@enfect/oxlint": ^0.10.1
   "@types/node": ^26.6.11
   # The reference implementation the tests compare against.
   "@types/three": ^0.187.0
-  effect: 4.1.7
+  effect: 4.2.0
   fallow: 3.51.0
   three: ^0.187.0
   typescript: 7.0.2
