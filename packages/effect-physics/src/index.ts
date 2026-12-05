@@ -1,6 +1,9 @@
 /** Axis-aligned bounding boxes. */
 export * as Box3 from "./Box3.ts";
 
+/** Broad-phase collision: overlapping pairs by spatial hash or sweep-and-prune. */
+export * as Broadphase from "./Broadphase.ts";
+
 /** Linear-light RGB colours, with sRGB, hex, HSL and CSS conversions. */
 export * as Color from "./Color.ts";
 
@@ -24,6 +27,9 @@ export * as Matrix3 from "./Matrix3.ts";
 
 /** Column-major 4×4 matrices: transforms and projections. */
 export * as Matrix4 from "./Matrix4.ts";
+
+/** Narrow-phase contacts between spheres, capsules, boxes and planes. */
+export * as Narrowphase from "./Narrowphase.ts";
 
 /** Seeded value, Perlin and simplex noise in 2D and 3D, with fractal sums. */
 export * as Noise from "./Noise.ts";
@@ -54,3 +60,6 @@ export * as Vector3Columns from "./Vector3Columns.ts";
 
 /** Four-component vectors. */
 export * as Vector4 from "./Vector4.ts";
+
+/** Extended position-based dynamics: jointed capsule bodies, contacts and drives. */
+export * as Xpbd from "./Xpbd.ts";

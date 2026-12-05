@@ -31,6 +31,9 @@ Projections and frustums default to WebGPU's 0–1 clip depth; pass `Matrix4.Web
 | `MathUtils`, `DataUtils`, `Floats`          | Scalar helpers, half floats, and the storage types                |
 | `Ode`                                       | Semi-implicit Euler, RK4 and adaptive RK45 over typed-array state |
 | `Noise`                                     | Seeded value, Perlin and simplex noise in 2D and 3D, fractal sums |
+| `Narrowphase`                               | Contacts between spheres, capsules, boxes and planes              |
+| `Broadphase`                                | Overlapping bounds by spatial hash or sweep-and-prune             |
+| `Xpbd`                                      | Position-based dynamics: jointed capsule bodies, contacts, drives |
 
 Each module is also its own subpath (`@thomasfosterau/effect-physics/Vector3`).
 
@@ -56,5 +59,7 @@ const flight = Ode.rk45(state, ball, 0, 10, { rtol: 1e-8, onStep: (_t, y) => y[1
 ```
 
 `Noise` samples are pure functions of a permutation table: `Noise.fromSeed(42)`, `Noise.fromSource(generator)` for any `{ nextDouble(): number }`, or `Noise.improved`, Ken Perlin's reference table. `perlin3` with `improved` and `simplex2` / `simplex3` over the same table match three.js's `ImprovedNoise` and `SimplexNoise`.
+
+`Xpbd` steps a `World` of capsule and sphere bodies held as columns, joined by muscle-driven joints (with hinge and cone limits), driven towards poses, tied by distance constraints, and resting on a ground plane. Bodies collide with each other when `collisions` is on, through `Broadphase` and `Narrowphase`. For stacks, set `contactIterations` to 2 or more and `rollingFriction` to about 0.05; resting bodies can still creep slowly along their length, as friction is applied once per pass.
 
 Benchmarks: `vp run bench` in this package (`node tests/<name>.bench.ts` for one).
