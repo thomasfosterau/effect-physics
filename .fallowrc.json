@@ -1,0 +1,28 @@
+{
+  "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+  // Every PascalCase module is a public subpath.
+  "entry": ["packages/*/src/[A-Z]*.ts", "packages/*/tests/**/*.test.ts", "**/vite.config.ts"],
+  // The Effect language service plugin named in tsconfig.json comes from @effect/tsgo.
+  "ignoreDependencies": ["@effect/language-service"],
+  "duplicates": {
+    // Reviewed clones; a content change makes the group reportable again.
+    // The geometry kernels are unrolled per component on purpose: Vector2/3/4
+    // and Quaternion share shapes (records, `set`, component-wise maths),
+    // Euler and Quaternion read the same nine matrix entries, and each
+    // Vector3Columns loop is its own pass over the columns. A shared helper
+    // would add a call or a loop per vector on the hot path.
+    "ignoredClones": [
+      "dup:dabc2185:2",
+      "dup:b31653e1:2",
+      "dup:bf0783a5:3",
+      "dup:b7bc1e0a:3",
+      "dup:54db111a:2",
+      "dup:2404bdae:2",
+      "dup:29b7764d:2",
+      "dup:987dbe27:2",
+      "dup:bc450a76:2",
+      "dup:e9a9044c:2",
+      "dup:421de616:2"
+    ]
+  }
+}
