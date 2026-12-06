@@ -43,6 +43,9 @@ export * as Plane from "./Plane.ts";
 /** Quaternions for rotations. */
 export * as Quaternion from "./Quaternion.ts";
 
+/** A ball meeting the ground: bounce, slide-to-roll, rolling resistance. */
+export * as Rolling from "./Rolling.ts";
+
 /** Rays and their intersections with planes, spheres, boxes and triangles. */
 export * as Ray from "./Ray.ts";
 
