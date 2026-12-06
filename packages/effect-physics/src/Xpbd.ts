@@ -9,7 +9,8 @@
  *
  * Ported from slop-cricket's ragdolls, keeping their behaviour, and
  * generalised: any number of drives, distance constraints, static bodies,
- * any ground plane, and capsule–capsule contacts found by sweep-and-prune.
+ * any ground plane, capsule–capsule contacts found by sweep-and-prune, and
+ * the paper's velocity solve for contacts (sliding friction, no rebound).
  */
 import * as Option from "effect/Option";
 import * as Broadphase from "./Broadphase.ts";
@@ -106,6 +107,8 @@ export interface World {
   ground: Option.Option<Floats>;
   /** Friction against the ground and between bodies, static and sliding. */
   friction: number;
+  /** Whether each substep ends with the velocity solve: sliding friction, and contacts' approach and rebound taken off. */
+  velocitySolve: boolean;
   /** Whether bodies collide with each other (bodies joined directly never do). */
   collisions: boolean;
   /** Passes over the contacts per substep. */
@@ -114,9 +117,13 @@ export interface World {
   pass: number;
   /** Rolling resistance at contacts: how far, per unit of penetration over radius, a contact resists rolling. */
   rollingFriction: number;
-  /** The last contact pass's contacts, for rolling resistance: seven numbers each (bodies, depth, radius, normal). */
-  rolls: Float64Array;
-  rollCount: number;
+  /**
+   * The last contact pass's contacts, for the velocity solve and rolling
+   * resistance: fourteen numbers each (bodies, depth, radius, normal, the
+   * normal correction λ, and each body's lever to its axis under the contact).
+   */
+  contacts: Float64Array;
+  contactCount: number;
   /** Whether this is the substep's last contact pass. */
   lastPass: boolean;
   readonly scratch: Float64Array;
@@ -143,8 +150,8 @@ export interface Options {
   readonly collisions?: boolean;
   /**
    * Passes over the ground and body contacts per substep (1 unless stated).
-   * One pass leaves a resting body tilted by about g·h² over its length,
-   * which can roll a round body resting on another; stacks want 2 or more.
+   * With the velocity solve one pass holds a pile of logs; more passes
+   * settle a stack further. Without it, stacks want 2 or more.
    */
   readonly contactIterations?: number;
   /**
@@ -153,6 +160,14 @@ export interface Options {
    * across another rolls away at the slightest tilt; stacks want about 0.05.
    */
   readonly rollingFriction?: number;
+  /**
+   * Whether each substep ends with Müller et al.'s velocity solve (`true`
+   * unless stated): sliding friction, which stops a sliding body, and each
+   * contact's normal velocity taken off, which settles a resting stack. Off,
+   * as in slop-cricket's ragdoll, only static friction slows a body, and a
+   * body sliding faster than it can hold keeps sliding.
+   */
+  readonly velocitySolve?: boolean;
 }
 
 const emptyColumns = (n: number): Vector3Columns => ({
@@ -184,12 +199,13 @@ export const make = (options: Options = {}): World => {
     gravity: Float64Array.from(gravity),
     ground: ground === false ? Option.none() : Option.some(Float64Array.from(ground)),
     friction: options.friction ?? 0.8,
+    velocitySolve: options.velocitySolve ?? true,
     collisions: options.collisions ?? false,
     contactIterations: options.contactIterations ?? 1,
     pass: 0,
     rollingFriction: options.rollingFriction ?? 0,
-    rolls: new Float64Array(7 * 16),
-    rollCount: 0,
+    contacts: new Float64Array(14 * 16),
+    contactCount: 0,
     lastPass: false,
     scratch: new Float64Array(72),
     contact: new Float64Array(7),
@@ -311,6 +327,7 @@ const S_L = 46; // λ
 // contact, that point's slide this substep, and the contact's height above it.
 const S_A = 49;
 const S_B = 59;
+const CONTACT = 14; // numbers per noted contact
 
 const isDynamic = (world: World, i: number): boolean => i >= 0 && world.mass[i] !== Infinity;
 
@@ -477,6 +494,7 @@ const correction = (
   compliance: number,
 ): boolean => {
   const s = world.scratch;
+  s[S_L] = 0;
   const c = hypot3(s[S_C], s[S_C + 1], s[S_C + 2]);
   if (c < 1e-9) return false;
   const k = 1 / c;
@@ -742,6 +760,7 @@ const solveGround = (world: World, ground: ReadonlyFloats, b: number, end: numbe
   s[S_C + 1] = ny * depth;
   s[S_C + 2] = nz * depth;
   applyPositional(world, b, -1, 0);
+  const lambda = s[S_L];
   // Static friction: undo the contact point's slide along the ground this
   // substep, as far as friction holds.
   const pq = world.previousOrientation;
@@ -763,7 +782,7 @@ const solveGround = (world: World, ground: ReadonlyFloats, b: number, end: numbe
     ny,
     nz,
   );
-  roll(world, b, -1, depth, world.radius[b], nx, ny, nz);
+  note(world, b, -1, depth, world.radius[b], ground, lambda, S_R1, S_R1);
 };
 
 /** Undoes up to `friction · depth` of the tangential part of displacement `d` across normal `n`. */
@@ -794,33 +813,42 @@ const slide = (
 };
 
 /**
- * Notes a contact for rolling resistance, which `resistRolling` applies to
- * the velocities once the substep's positions are solved. (Undoing the turn
- * on every contact pass fights the contacts and sets a resting stack
- * jittering.)
+ * Notes a contact of the last pass, with the normal correction λ and each
+ * body's lever to its axis under the contact (at scratch `o1` and `o2`), for
+ * the velocity solve and rolling resistance,
+ * which act on the velocities once the substep's positions are solved.
+ * (Undoing the turn on every contact pass fights the contacts and sets a
+ * resting stack jittering.)
  */
-const roll = (
+const note = (
   world: World,
   b1: number,
   b2: number,
   depth: number,
   radius: number,
-  nx: number,
-  ny: number,
-  nz: number,
+  contact: ReadonlyFloats,
+  lambda: number,
+  o1: number,
+  o2: number,
 ): void => {
-  if (world.rollingFriction <= 0 || !world.lastPass) return;
-  if (world.rolls.length < 7 * (world.rollCount + 1))
-    world.rolls = grown(world.rolls, 2 * world.rolls.length);
-  const r = world.rolls;
-  const o = 7 * world.rollCount++;
+  if (!world.lastPass || (!world.velocitySolve && world.rollingFriction <= 0)) return;
+  if (world.contacts.length < CONTACT * (world.contactCount + 1))
+    world.contacts = grown(world.contacts, 2 * world.contacts.length);
+  const r = world.contacts;
+  const o = CONTACT * world.contactCount++;
+  const s = world.scratch;
   r[o] = b1;
   r[o + 1] = b2;
   r[o + 2] = depth;
   r[o + 3] = radius;
-  r[o + 4] = nx;
-  r[o + 5] = ny;
-  r[o + 6] = nz;
+  r[o + 4] = contact[0];
+  r[o + 5] = contact[1];
+  r[o + 6] = contact[2];
+  r[o + 7] = lambda;
+  for (let c = 0; c < 3; c++) {
+    r[o + 8 + c] = s[o1 + c];
+    r[o + 11 + c] = s[o2 + c];
+  }
 };
 
 /**
@@ -829,8 +857,9 @@ const roll = (
  * rate about axes in the contact plane.
  */
 const resistRolling = (world: World, h: number): void => {
-  const { rolls: r, scratch: s } = world;
-  for (let o = 0; o < 7 * world.rollCount; o += 7) {
+  if (world.rollingFriction <= 0) return;
+  const { contacts: r, scratch: s } = world;
+  for (let o = 0; o < CONTACT * world.contactCount; o += CONTACT) {
     const b1 = r[o];
     const b2 = r[o + 1];
     const rate = rollingRate(world, o);
@@ -846,9 +875,9 @@ const resistRolling = (world: World, h: number): void => {
   }
 };
 
-/** The two bodies' relative turn rate in the plane of the contact noted at `rolls[o]`, at `S_C`; returns its size. */
+/** The two bodies' relative turn rate in the plane of the contact noted at `contacts[o]`, at `S_C`; returns its size. */
 const rollingRate = (world: World, o: number): number => {
-  const { rolls: r, scratch: s, angularVelocity: w } = world;
+  const { contacts: r, scratch: s, angularVelocity: w } = world;
   const b1 = r[o];
   const b2 = r[o + 1];
   const nx = r[o + 4];
@@ -864,6 +893,96 @@ const rollingRate = (world: World, o: number): number => {
   s[S_C + 1] = dy - ny * dn;
   s[S_C + 2] = dz - nz * dn;
   return hypot3(s[S_C], s[S_C + 1], s[S_C + 2]);
+};
+
+/**
+ * Müller et al.'s velocity solve, at each contact the last pass found: takes
+ * up to `friction · λ / h` off the two bodies' sliding speed (sliding
+ * friction, with λ the normal correction), then all of their speed along the
+ * normal, which the position solve leaves behind as rebound.
+ */
+const solveVelocities = (world: World, h: number): void => {
+  const { contacts: r, scratch: s } = world;
+  for (let o = 0; o < CONTACT * world.contactCount; o += CONTACT) {
+    const b1 = r[o];
+    const b2 = r[o + 1];
+    for (let c = 0; c < 3; c++) {
+      s[S_R1 + c] = r[o + 8 + c];
+      s[S_R2 + c] = r[o + 11 + c];
+    }
+    const speed = slidingVelocity(world, o);
+    if (speed > 1e-12) {
+      s[S_N] = s[S_C] / speed;
+      s[S_N + 1] = s[S_C + 1] / speed;
+      s[S_N + 2] = s[S_C + 2] / speed;
+      push(world, b1, b2, -Math.min(speed, (world.friction * Math.abs(r[o + 7])) / h));
+    }
+    s[S_N] = r[o + 4];
+    s[S_N + 1] = r[o + 5];
+    s[S_N + 2] = r[o + 6];
+    relativeVelocity(world, b1, b2);
+    push(world, b1, b2, -(s[S_N] * s[S_C] + s[S_N + 1] * s[S_C + 1] + s[S_N + 2] * s[S_C + 2]));
+  }
+};
+
+/** The relative velocity of body `b1`'s point at lever `S_R1` and `b2`'s at `S_R2` (−1: the ground), at `S_C`. */
+const relativeVelocity = (world: World, b1: number, b2: number): void => {
+  const { angularVelocity: w, scratch: s, velocity: v } = world;
+  s[S_C] = 0;
+  s[S_C + 1] = 0;
+  s[S_C + 2] = 0;
+  pointVelocity(v, w, s, b1, S_R1, 1);
+  if (b2 >= 0) pointVelocity(v, w, s, b2, S_R2, -1);
+};
+
+/** Adds `k` times body `b`'s velocity at lever `ro` to `S_C`. */
+const pointVelocity = (
+  v: Float64Array,
+  w: Float64Array,
+  s: Float64Array,
+  b: number,
+  ro: number,
+  k: number,
+): void => {
+  const i = 3 * b;
+  s[S_C] += k * (v[i] + w[i + 1] * s[ro + 2] - w[i + 2] * s[ro + 1]);
+  s[S_C + 1] += k * (v[i + 1] + w[i + 2] * s[ro] - w[i] * s[ro + 2]);
+  s[S_C + 2] += k * (v[i + 2] + w[i] * s[ro + 1] - w[i + 1] * s[ro]);
+};
+
+/** The relative sliding velocity at the contact noted at `contacts[o]`, at `S_C`; returns its size. */
+const slidingVelocity = (world: World, o: number): number => {
+  const r = world.contacts;
+  const s = world.scratch;
+  relativeVelocity(world, r[o], r[o + 1]);
+  const nx = r[o + 4];
+  const ny = r[o + 5];
+  const nz = r[o + 6];
+  const dn = nx * s[S_C] + ny * s[S_C + 1] + nz * s[S_C + 2];
+  s[S_C] -= nx * dn;
+  s[S_C + 1] -= ny * dn;
+  s[S_C + 2] -= nz * dn;
+  return hypot3(s[S_C], s[S_C + 1], s[S_C + 2]);
+};
+
+/** Changes the two bodies' relative velocity along `S_N`, at levers `S_R1` and `S_R2`, by `dv`. */
+const push = (world: World, b1: number, b2: number, dv: number): void => {
+  const weights = weight(world, b1, S_R1, S_N, S_K1) + weight(world, b2, S_R2, S_N, S_K2);
+  if (weights <= 0) return;
+  const p = dv / weights;
+  kick(world, b1, S_K1, p);
+  kick(world, b2, S_K2, -p);
+};
+
+/** Body `b`'s velocity plus impulse `p` along `S_N`, its turn rate plus `p` times the vector at `ko`, if it moves. */
+const kick = (world: World, b: number, ko: number, p: number): void => {
+  if (!isDynamic(world, b)) return;
+  const { scratch: s, velocity: v } = world;
+  const m = p / world.mass[b];
+  v[3 * b] += s[S_N] * m;
+  v[3 * b + 1] += s[S_N + 1] * m;
+  v[3 * b + 2] += s[S_N + 2] * m;
+  addTurn(world, b, ko, p);
 };
 
 /** Body `b`'s angular velocity plus `k` times the vector at scratch `ko`, if it moves. */
@@ -997,8 +1116,9 @@ const solveContact = (
     s[S_R2 + c] = contact[4 + c] - x[3 * b + c];
   }
   applyPositional(world, a, b, 0);
+  const lambda = s[S_L];
   holdPair(world, a, b, contact, depth);
-  roll(world, a, b, depth, radius, contact[0], contact[1], contact[2]);
+  note(world, a, b, depth, radius, contact, lambda, S_A + 3, S_B + 3);
 };
 
 /**
@@ -1272,16 +1392,22 @@ const substep = (world: World, h: number): void => {
   for (const joint of world.joints) solveJoint(world, joint, h);
   for (const distance of world.distances) solveDistance(world, distance, h);
   for (const drive of world.drives) solveDrive(world, drive, h);
-  world.rollCount = 0;
+  solveAllContacts(world);
+  updateVelocities(world, h);
+  resistRolling(world, h);
+  if (world.velocitySolve) solveVelocities(world, h);
+  for (const joint of world.joints) dampJoint(world, joint, h);
+  for (const drive of world.drives) dampDrive(world, drive, h);
+};
+
+/** The contact passes over bodies and the ground, noting the last pass's contacts. */
+const solveAllContacts = (world: World): void => {
+  world.contactCount = 0;
   for (let pass = 0; pass < world.contactIterations; pass++) {
     world.lastPass = pass === world.contactIterations - 1;
     if (world.collisions) solveContacts(world);
     if (Option.isSome(world.ground)) solveGrounds(world, world.ground.value);
   }
-  updateVelocities(world, h);
-  resistRolling(world, h);
-  for (const joint of world.joints) dampJoint(world, joint, h);
-  for (const drive of world.drives) dampDrive(world, drive, h);
 };
 
 /** A blow: impulse `impulse` (N s) at world point `at` on body `b`. */

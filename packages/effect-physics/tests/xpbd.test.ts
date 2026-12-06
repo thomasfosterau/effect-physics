@@ -22,9 +22,12 @@ interface JointSpec {
   readonly cone?: number;
 }
 
-/** slop-cricket's test scene: two 0.4 m rods, one above the other, joined end to end at y = 1. */
+/**
+ * slop-cricket's test scene: two 0.4 m rods, one above the other, joined end
+ * to end at y = 1. Its ragdoll has no velocity solve.
+ */
 const twoRods = (spec: JointSpec = {}, support = { omega: 60, zeta: 1 }) => {
-  const world = Xpbd.make({ friction: 0.8 });
+  const world = Xpbd.make({ friction: 0.8, velocitySolve: false });
   const upper = Xpbd.addCapsule(world, {
     mass: 4,
     a: [0, -0.2, 0],
@@ -253,15 +256,22 @@ describe("joints", () => {
 
 describe("long-running stability", () => {
   // Offsets far below rounding error once moved the pile from calm to jittering.
-  it.each([0, 1e-15, 1e-11, 1e-10])(
-    "a pile of logs between chocks stays piled, with bounded energy and overlap (start offset %s m)",
-    (offset) => {
+  it.each([
+    [0, 4, 10],
+    [1e-15, 4, 10],
+    [1e-11, 4, 10],
+    [1e-10, 4, 10],
+    [0, 1, 20],
+    [1e-10, 1, 20],
+  ])(
+    "a pile of logs between chocks stays piled, with bounded energy and overlap (start offset %s m, %s passes, %s substeps)",
+    (offset, passes, substeps) => {
       // Rows of 4, 3, 2 and 1 logs, each resting in the groove of the two
       // below, the bottom row held between two static logs.
       const world = Xpbd.make({
         collisions: true,
         friction: 0.8,
-        contactIterations: 4,
+        contactIterations: passes,
         rollingFriction: 0.05,
       });
       const r = 0.05;
@@ -301,7 +311,7 @@ describe("long-running stability", () => {
       let energy = 0;
       // Thirty seconds of simulated time.
       for (let frame = 0; frame < 1800; frame++) {
-        Xpbd.step(world, 1 / 60, 10);
+        Xpbd.step(world, 1 / 60, substeps);
         lowest = Math.min(lowest, Xpbd.lowestClearance(world));
         if (frame >= 60) energy = Math.max(energy, Xpbd.kineticEnergy(world));
         if (frame % 60 === 59)
@@ -345,6 +355,29 @@ describe("long-running stability", () => {
       assert.isBelow(Math.abs(world.position[5] - settled), 1e-4);
     },
   );
+
+  it("a body started inside the ground is pushed out, not thrown", () => {
+    const r = 0.05;
+    const highest = (velocitySolve: boolean) => {
+      const world = Xpbd.make({ velocitySolve });
+      Xpbd.addCapsule(world, {
+        mass: 1,
+        a: [0, 0, -0.25],
+        b: [0, 0, 0.25],
+        radius: r,
+        position: [0, r - 0.02, 0],
+      });
+      let top = 0;
+      for (let frame = 0; frame < 60; frame++) {
+        Xpbd.step(world, 1 / 60);
+        top = Math.max(top, world.position[1]);
+      }
+      return top;
+    };
+    // The position solve alone turns the 2 cm push into 24 m/s.
+    assert.isAbove(highest(false), 10);
+    assert.isBelow(highest(true), r + 0.15);
+  });
 
   it("a limp pendulum chain neither gains energy nor comes apart", () => {
     const world = Xpbd.make({ ground: false });
