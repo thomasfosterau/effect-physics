@@ -205,10 +205,16 @@ describe("matches slop-cricket's ragdoll", () => {
     assert.isBelow(divergence(scene, 1.5), TOLERANCE);
   });
 
+  // Without friction: Xpbd's is capped by the normal impulse (Coulomb's
+  // law), slop-cricket's by the depth, which holds about four times harder.
+  // Sliding freely, an end touching the ground or not by a rounding error
+  // changes that frame's velocities by its tiny correction over h.
   it("falling onto the ground with a cone limit", () => {
     const scene = twoRods({ cone: 1.2 }, LIMP);
+    scene.world.friction = 0;
+    scene.reference.friction = 0;
     strikeBoth(scene, 0, [0, 1.4, 0], [2, 0, 0]);
-    assert.isBelow(divergence(scene, 3), TOLERANCE);
+    assert.isBelow(divergence(scene, 3), 1e-6);
   });
 });
 
@@ -353,6 +359,53 @@ describe("long-running stability", () => {
       // Ten seconds.
       for (let frame = 0; frame < 600; frame++) Xpbd.step(world, 1 / 60);
       assert.isBelow(Math.abs(world.position[5] - settled), 1e-4);
+    },
+  );
+
+  // Friction was once capped by the depth, which held about four times
+  // harder than Coulomb's law and stopped a sliding log in a fifth of the way.
+  it.each([
+    ["the ground", 1],
+    ["the ground", 4],
+    ["a log", 1],
+    ["a log", 4],
+  ] as const)(
+    "a log slid along %s on a slope stops where Coulomb's law says (%s passes)",
+    (under, passes) => {
+      const slope = 0.3;
+      const g = 9.81;
+      const friction = 0.8;
+      const r = 0.05;
+      const onLog = under === "a log";
+      const world = Xpbd.make({
+        friction,
+        collisions: onLog,
+        contactIterations: passes,
+        // A slope down −z, as gravity tilted towards it over flat ground.
+        gravity: [0, -g * Math.cos(slope), -g * Math.sin(slope)],
+        ground: onLog ? false : [0, 1, 0, 0],
+      });
+      if (onLog)
+        Xpbd.addCapsule(world, {
+          mass: Infinity,
+          a: [0, 0, -2],
+          b: [0, 0, 2],
+          radius: r,
+          position: [0, r, 0],
+        });
+      const log = Xpbd.addCapsule(world, {
+        mass: 1,
+        a: [0, 0, -0.25],
+        b: [0, 0, 0.25],
+        radius: r,
+        position: [0, onLog ? 3 * r : r, 0],
+      });
+      const speed = 2;
+      world.velocity[3 * log + 2] = -speed;
+      for (let frame = 0; frame < 180; frame++) Xpbd.step(world, 1 / 60);
+      const stop = (speed * speed) / (2 * g * (friction * Math.cos(slope) - Math.sin(slope)));
+      assert.closeTo(-world.position[3 * log + 2], stop, 0.01 * stop);
+      assert.isBelow(Math.abs(world.velocity[3 * log + 2]), 1e-6);
     },
   );
 
