@@ -33,7 +33,7 @@ export const chain = () => {
 
 // 100 logs dropped in a heap, colliding with each other.
 export const heap = () => {
-  const world = Xpbd.make({ collisions: true, contactIterations: 2, rollingFriction: 0.05 });
+  const world = Xpbd.make({ collisions: true, rollingFriction: 0.05 });
   for (let i = 0; i < 100; i++)
     Xpbd.addCapsule(world, {
       mass: 1,
