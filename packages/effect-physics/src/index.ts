@@ -18,6 +18,7 @@ export * as Floats from "./Floats.ts";
 
 /** View frustums, for culling. */
 export * as Frustum from "./Frustum.ts";
+export * as Gait from "./Gait.ts";
 
 /** Scalar helpers: clamping, interpolation, angle units. */
 export * as MathUtils from "./MathUtils.ts";
