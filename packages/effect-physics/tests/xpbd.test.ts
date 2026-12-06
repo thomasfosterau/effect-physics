@@ -318,15 +318,32 @@ describe("long-running stability", () => {
       assert.isBelow(deepest, 0.002);
       // Settled within a second, and never stirred up again.
       assert.isBelow(energy, 1e-4);
-      // Nothing fell or rolled out of the pile. (Single-pass friction lets
-      // logs creep a little along their own length, which this allows.)
+      // Nothing fell, rolled out of the pile or crept along its length.
       for (let i = 0; i < world.count; i++) {
         assert.isBelow(Math.abs(world.position[3 * i] - start[3 * i]), 0.01, `log ${i} x`);
         assert.isBelow(Math.abs(world.position[3 * i + 1] - start[3 * i + 1]), 0.005, `log ${i} y`);
-        assert.isBelow(Math.abs(world.position[3 * i + 2] - start[3 * i + 2]), 0.1, `log ${i} z`);
+        assert.isBelow(Math.abs(world.position[3 * i + 2] - start[3 * i + 2]), 1e-3, `log ${i} z`);
       }
     },
     60_000,
+  );
+
+  // Friction once read the log's rocking on its two end contacts as slip, and
+  // walked it along its length by millimetres a second until it fell off.
+  it.each([0, 0.1])(
+    "a log resting on a loose log stays put along its length (overhang %s m)",
+    (overhang) => {
+      const world = Xpbd.make({ collisions: true, friction: 0.8, contactIterations: 2 });
+      const r = 0.05;
+      const log = { mass: 1, a: [0, 0, -0.25], b: [0, 0, 0.25], radius: r } as const;
+      Xpbd.addCapsule(world, { ...log, position: [0, r, 0] });
+      Xpbd.addCapsule(world, { ...log, position: [0, 3 * r, overhang] });
+      for (let frame = 0; frame < 60; frame++) Xpbd.step(world, 1 / 60);
+      const settled = world.position[5];
+      // Ten seconds.
+      for (let frame = 0; frame < 600; frame++) Xpbd.step(world, 1 / 60);
+      assert.isBelow(Math.abs(world.position[5] - settled), 1e-4);
+    },
   );
 
   it("a limp pendulum chain neither gains energy nor comes apart", () => {
