@@ -180,7 +180,9 @@ const strikeBoth = (
 };
 
 // Per frame, in m, rad, m/s and rad/s: rounding, not a different method.
-const TOLERANCE = 1e-9;
+// Velocities are position changes over a substep, so they carry rounding
+// errors about a thousand times larger than positions.
+const TOLERANCE = 1e-8;
 
 describe("matches slop-cricket's ragdoll", () => {
   it("swinging limp", () => {
