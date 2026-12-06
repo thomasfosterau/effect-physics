@@ -113,6 +113,11 @@
       "types": "./dist/Ray.d.ts",
       "default": "./dist/Ray.js"
     },
+    "./Imprint": {
+      "effect-physics-source": "./src/Imprint.ts",
+      "types": "./dist/Imprint.d.ts",
+      "default": "./dist/Imprint.js"
+    },
     "./Rolling": {
       "effect-physics-source": "./src/Rolling.ts",
       "types": "./dist/Rolling.d.ts",
