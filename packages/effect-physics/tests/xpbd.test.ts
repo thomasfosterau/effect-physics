@@ -225,73 +225,82 @@ describe("joints", () => {
 });
 
 describe("long-running stability", () => {
-  it("a pile of logs between chocks stays piled, with bounded energy and overlap", () => {
-    // Rows of 4, 3, 2 and 1 logs, each resting in the groove of the two
-    // below, the bottom row held between two static logs.
-    const world = Xpbd.make({
-      collisions: true,
-      friction: 0.8,
-      contactIterations: 4,
-      rollingFriction: 0.05,
-    });
-    const r = 0.05;
-    for (const x of [-0.25, 0.25])
-      Xpbd.addCapsule(world, {
-        mass: Infinity,
-        a: [0, 0, -0.3],
-        b: [0, 0, 0.3],
-        radius: r,
-        position: [x, r, 0],
+  // Offsets far below rounding error once moved the pile from calm to jittering.
+  it.each([0, 1e-15, 1e-11, 1e-10])(
+    "a pile of logs between chocks stays piled, with bounded energy and overlap (start offset %s m)",
+    (offset) => {
+      // Rows of 4, 3, 2 and 1 logs, each resting in the groove of the two
+      // below, the bottom row held between two static logs.
+      const world = Xpbd.make({
+        collisions: true,
+        friction: 0.8,
+        contactIterations: 4,
+        rollingFriction: 0.05,
       });
-    for (let row = 0; row < 4; row++)
-      for (let k = 0; k < 4 - row; k++)
+      const r = 0.05;
+      for (const x of [-0.25, 0.25])
         Xpbd.addCapsule(world, {
-          mass: 1,
-          a: [0, 0, -0.25],
-          b: [0, 0, 0.25],
+          mass: Infinity,
+          a: [0, 0, -0.3],
+          b: [0, 0, 0.3],
           radius: r,
-          position: [-0.15 + row * r + k * 2 * r, r + row * r * Math.sqrt(3), 0],
+          position: [x, r, 0],
         });
-    const start = Float64Array.from(world.position.subarray(0, 3 * world.count));
-    const a = new Float64Array(7);
-    const b = new Float64Array(7);
-    const first = new Float64Array(7);
-    const second = new Float64Array(7);
-    const capsule = (i: number, out: Float64Array) => {
-      Xpbd.pointOn(out.subarray(0, 3), world, i, world.ends.subarray(6 * i, 6 * i + 3));
-      Xpbd.pointOn(out.subarray(3, 6), world, i, world.ends.subarray(6 * i + 3, 6 * i + 6));
-      out[6] = world.radius[i];
-    };
-    let deepest = 0;
-    let lowest = Infinity;
-    let energy = 0;
-    // Thirty seconds of simulated time.
-    for (let frame = 0; frame < 1800; frame++) {
-      Xpbd.step(world, 1 / 60, 10);
-      lowest = Math.min(lowest, Xpbd.lowestClearance(world));
-      if (frame >= 60) energy = Math.max(energy, Xpbd.kineticEnergy(world));
-      if (frame % 60 === 59)
-        for (let i = 0; i < world.count; i++)
-          for (let j = i + 1; j < world.count; j++) {
-            capsule(i, a);
-            capsule(j, b);
-            const count = Narrowphase.capsuleCapsuleManifold(first, second, a, b);
-            if (count > 0) deepest = Math.max(deepest, first[3]);
-            if (count > 1) deepest = Math.max(deepest, second[3]);
-          }
-    }
-    assert.isAbove(lowest, -0.002);
-    assert.isBelow(deepest, 0.002);
-    // Settled within a second, and never stirred up again.
-    assert.isBelow(energy, 1e-4);
-    // Nothing fell or rolled out of the pile. (Single-pass friction lets
-    // logs creep a little along their own length, which this allows.)
-    for (let i = 0; i < world.count; i++) {
-      assert.isBelow(Math.abs(world.position[3 * i] - start[3 * i]), 0.01, `log ${i} x`);
-      assert.isBelow(Math.abs(world.position[3 * i + 1] - start[3 * i + 1]), 0.005, `log ${i} y`);
-      assert.isBelow(Math.abs(world.position[3 * i + 2] - start[3 * i + 2]), 0.1, `log ${i} z`);
-    }
-  }, 60_000);
+      for (let row = 0; row < 4; row++)
+        for (let k = 0; k < 4 - row; k++)
+          Xpbd.addCapsule(world, {
+            mass: 1,
+            a: [0, 0, -0.25],
+            b: [0, 0, 0.25],
+            radius: r,
+            position: [
+              -0.15 + row * r + k * 2 * r + offset * (((row + k) % 3) - 1),
+              r + row * r * Math.sqrt(3),
+              0,
+            ],
+          });
+      const start = Float64Array.from(world.position.subarray(0, 3 * world.count));
+      const a = new Float64Array(7);
+      const b = new Float64Array(7);
+      const first = new Float64Array(7);
+      const second = new Float64Array(7);
+      const capsule = (i: number, out: Float64Array) => {
+        Xpbd.pointOn(out.subarray(0, 3), world, i, world.ends.subarray(6 * i, 6 * i + 3));
+        Xpbd.pointOn(out.subarray(3, 6), world, i, world.ends.subarray(6 * i + 3, 6 * i + 6));
+        out[6] = world.radius[i];
+      };
+      let deepest = 0;
+      let lowest = Infinity;
+      let energy = 0;
+      // Thirty seconds of simulated time.
+      for (let frame = 0; frame < 1800; frame++) {
+        Xpbd.step(world, 1 / 60, 10);
+        lowest = Math.min(lowest, Xpbd.lowestClearance(world));
+        if (frame >= 60) energy = Math.max(energy, Xpbd.kineticEnergy(world));
+        if (frame % 60 === 59)
+          for (let i = 0; i < world.count; i++)
+            for (let j = i + 1; j < world.count; j++) {
+              capsule(i, a);
+              capsule(j, b);
+              const count = Narrowphase.capsuleCapsuleManifold(first, second, a, b);
+              if (count > 0) deepest = Math.max(deepest, first[3]);
+              if (count > 1) deepest = Math.max(deepest, second[3]);
+            }
+      }
+      assert.isAbove(lowest, -0.002);
+      assert.isBelow(deepest, 0.002);
+      // Settled within a second, and never stirred up again.
+      assert.isBelow(energy, 1e-4);
+      // Nothing fell or rolled out of the pile. (Single-pass friction lets
+      // logs creep a little along their own length, which this allows.)
+      for (let i = 0; i < world.count; i++) {
+        assert.isBelow(Math.abs(world.position[3 * i] - start[3 * i]), 0.01, `log ${i} x`);
+        assert.isBelow(Math.abs(world.position[3 * i + 1] - start[3 * i + 1]), 0.005, `log ${i} y`);
+        assert.isBelow(Math.abs(world.position[3 * i + 2] - start[3 * i + 2]), 0.1, `log ${i} z`);
+      }
+    },
+    60_000,
+  );
 
   it("a limp pendulum chain neither gains energy nor comes apart", () => {
     const world = Xpbd.make({ ground: false });

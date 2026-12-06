@@ -114,6 +114,11 @@ export interface World {
   pass: number;
   /** Rolling resistance at contacts: how far, per unit of penetration over radius, a contact resists rolling. */
   rollingFriction: number;
+  /** The last contact pass's contacts, for rolling resistance: seven numbers each (bodies, depth, radius, normal). */
+  rolls: Float64Array;
+  rollCount: number;
+  /** Whether this is the substep's last contact pass. */
+  lastPass: boolean;
   readonly scratch: Float64Array;
   readonly contact: Float64Array;
   readonly contact2: Float64Array;
@@ -183,6 +188,9 @@ export const make = (options: Options = {}): World => {
     contactIterations: options.contactIterations ?? 1,
     pass: 0,
     rollingFriction: options.rollingFriction ?? 0,
+    rolls: new Float64Array(7 * 16),
+    rollCount: 0,
+    lastPass: false,
     scratch: new Float64Array(64),
     contact: new Float64Array(7),
     contact2: new Float64Array(7),
@@ -779,35 +787,11 @@ const slide = (
   applyPositional(world, b1, b2, 0);
 };
 
-/** Body `b`'s rotation over this substep as a rotation vector, at `out[o]` (zero for −1 or a static body). */
-const turned = (world: World, b: number, out: Float64Array, o: number): void => {
-  if (!isDynamic(world, b)) {
-    out[o] = 0;
-    out[o + 1] = 0;
-    out[o + 2] = 0;
-    return;
-  }
-  const q = world.orientation;
-  const pq = world.previousOrientation;
-  const k = 4 * b;
-  multiply(
-    out,
-    S_Q1,
-    q[k],
-    q[k + 1],
-    q[k + 2],
-    q[k + 3],
-    -pq[k],
-    -pq[k + 1],
-    -pq[k + 2],
-    pq[k + 3],
-  );
-  rotationVector(out, o, out, S_Q1);
-};
-
 /**
- * Rolling resistance: undoes up to `rollingFriction · depth / radius` of the
- * two bodies' relative rotation this substep about axes in the contact plane.
+ * Notes a contact for rolling resistance, which `resistRolling` applies to
+ * the velocities once the substep's positions are solved. (Undoing the turn
+ * on every contact pass fights the contacts and sets a resting stack
+ * jittering.)
  */
 const roll = (
   world: World,
@@ -819,24 +803,70 @@ const roll = (
   ny: number,
   nz: number,
 ): void => {
-  if (world.rollingFriction <= 0) return;
+  if (world.rollingFriction <= 0 || !world.lastPass) return;
+  if (world.rolls.length < 7 * (world.rollCount + 1))
+    world.rolls = grown(world.rolls, 2 * world.rolls.length);
+  const r = world.rolls;
+  const o = 7 * world.rollCount++;
+  r[o] = b1;
+  r[o + 1] = b2;
+  r[o + 2] = depth;
+  r[o + 3] = radius;
+  r[o + 4] = nx;
+  r[o + 5] = ny;
+  r[o + 6] = nz;
+};
+
+/** Body `b`'s angular velocity changed by its inverse inertia times `sign` · the impulse at `S_P`. */
+const turnBy = (world: World, b: number, sign: number): void => {
+  if (!isDynamic(world, b)) return;
   const s = world.scratch;
-  turned(world, b1, s, S_R1);
-  turned(world, b2, s, S_R2);
-  const dx = s[S_R1] - s[S_R2];
-  const dy = s[S_R1 + 1] - s[S_R2 + 1];
-  const dz = s[S_R1 + 2] - s[S_R2 + 2];
-  const dn = nx * dx + ny * dy + nz * dz;
-  const tx = dx - nx * dn;
-  const ty = dy - ny * dn;
-  const tz = dz - nz * dn;
-  const angle = hypot3(tx, ty, tz);
-  if (angle < 1e-12) return;
-  const k = -Math.min(1, (world.rollingFriction * depth) / (radius * angle));
-  s[S_C] = tx * k;
-  s[S_C + 1] = ty * k;
-  s[S_C + 2] = tz * k;
-  applyAngular(world, b1, b2, 0);
+  const w = world.angularVelocity;
+  inverseInertia(world, b, s, S_T, s, S_P);
+  w[3 * b] += sign * s[S_T];
+  w[3 * b + 1] += sign * s[S_T + 1];
+  w[3 * b + 2] += sign * s[S_T + 2];
+};
+
+/**
+ * Rolling resistance: at each contact the last pass found, takes up to
+ * `rollingFriction · depth / (radius · h)` off the two bodies' relative turn
+ * rate about axes in the contact plane.
+ */
+const resistRolling = (world: World, h: number): void => {
+  const { rolls: r, scratch: s, angularVelocity: w } = world;
+  for (let o = 0; o < 7 * world.rollCount; o += 7) {
+    const b1 = r[o];
+    const b2 = r[o + 1];
+    const nx = r[o + 4];
+    const ny = r[o + 5];
+    const nz = r[o + 6];
+    let dx = w[3 * b1];
+    let dy = w[3 * b1 + 1];
+    let dz = w[3 * b1 + 2];
+    if (b2 >= 0) {
+      dx -= w[3 * b2];
+      dy -= w[3 * b2 + 1];
+      dz -= w[3 * b2 + 2];
+    }
+    const dn = nx * dx + ny * dy + nz * dz;
+    const tx = dx - nx * dn;
+    const ty = dy - ny * dn;
+    const tz = dz - nz * dn;
+    const rate = hypot3(tx, ty, tz);
+    if (rate < 1e-12) continue;
+    s[S_N] = tx / rate;
+    s[S_N + 1] = ty / rate;
+    s[S_N + 2] = tz / rate;
+    const weights = weight(world, b1, -1, S_N) + weight(world, b2, -1, S_N);
+    if (weights <= 0) continue;
+    const cut = Math.min(rate, (world.rollingFriction * r[o + 2]) / (r[o + 3] * h)) / weights;
+    s[S_P] = s[S_N] * cut;
+    s[S_P + 1] = s[S_N + 1] * cut;
+    s[S_P + 2] = s[S_N + 2] * cut;
+    turnBy(world, b1, -1);
+    if (b2 >= 0) turnBy(world, b2, 1);
+  }
 };
 
 /** Body `b`'s capsule in world space, into `out`. */
@@ -1100,7 +1130,7 @@ const solveGrounds = (world: World, ground: ReadonlyFloats): void => {
  * predicts every body under gravity, then solves, in order: joints (muscle,
  * limit, then the anchors meeting), distance constraints, drives, ground
  * contacts, and contacts between bodies; then derives velocities and applies
- * the muscles' damping.
+ * rolling resistance and the muscles' damping.
  */
 export const step = (world: World, dt: number, substeps = 20): void => {
   if (dt <= 0) return;
@@ -1113,11 +1143,14 @@ const substep = (world: World, h: number): void => {
   for (const joint of world.joints) solveJoint(world, joint, h);
   for (const distance of world.distances) solveDistance(world, distance, h);
   for (const drive of world.drives) solveDrive(world, drive, h);
+  world.rollCount = 0;
   for (let pass = 0; pass < world.contactIterations; pass++) {
+    world.lastPass = pass === world.contactIterations - 1;
     if (world.collisions) solveContacts(world);
     if (Option.isSome(world.ground)) solveGrounds(world, world.ground.value);
   }
   updateVelocities(world, h);
+  resistRolling(world, h);
   for (const joint of world.joints) dampJoint(world, joint, h);
   for (const drive of world.drives) dampDrive(world, drive, h);
 };
