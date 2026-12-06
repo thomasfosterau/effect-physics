@@ -1,5 +1,15 @@
 # @thomasfosterau/effect-physics
 
+## 0.3.0
+
+### Minor Changes
+
+- [#24](https://github.com/thomasfosterau/effect-physics/pull/24) [`88f99ba`](https://github.com/thomasfosterau/effect-physics/commit/88f99ba08e4a30d17d749e38a36d7fa72e827773) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - `Xpbd` bodies can bounce: give `addCapsule` or `addSphere` a `restitution` (0 to 1), and contacts with the ground or another body give back that share of the closing speed (Müller et al.'s velocity pass), while resting bodies stay still. `World.impact` holds the hardest each body hit during the last `step`, for sounds, marks and damage.
+
+### Patch Changes
+
+- [#26](https://github.com/thomasfosterau/effect-physics/pull/26) [`1a686f0`](https://github.com/thomasfosterau/effect-physics/commit/1a686f0a827fc959fcc0fdd432bb3e542d5abaa0) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - `Matrix4.multiply`, `Matrix4.invert` and `Matrix3.multiply` are faster (about 1.5× and 1.8× for the 4×4s): they write the result's elements directly rather than through a 17-argument call to `set`, which V8 doesn't inline. Results are unchanged to the bit.
+
 ## 0.2.1
 
 ### Patch Changes

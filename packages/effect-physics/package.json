@@ -1,6 +1,6 @@
 {
   "name": "@thomasfosterau/effect-physics",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "three.js-style geometry and simulation for Effect: vectors, quaternions, matrices, bounds and colours over typed arrays, ODE integrators and noise.",
   "keywords": [
     "effect",
