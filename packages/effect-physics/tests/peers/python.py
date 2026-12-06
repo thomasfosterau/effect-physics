@@ -203,11 +203,12 @@ def depths(objects):
     return total
 
 
-# The scenes, y up, stepped 20 times a 60 Hz frame.
+# The scenes, y up, stepped 20 times a 60 Hz frame. The chain's joints carry a
+# little damping: undamped, MuJoCo's thin links go unstable after a few seconds.
 CHAIN = """
 <mujoco>
   <option timestep="{dt}" gravity="0 -9.81 0"/>
-  <default><geom contype="0" conaffinity="0"/></default>
+  <default><geom contype="0" conaffinity="0"/><joint damping="0.01"/></default>
   <worldbody>{links}</worldbody>
 </mujoco>
 """
