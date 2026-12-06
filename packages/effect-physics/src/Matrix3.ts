@@ -83,18 +83,16 @@ export const multiply = (out: Matrix3, a: ReadonlyFloats, b: ReadonlyFloats): Ma
   const b31 = b[2],
     b32 = b[5],
     b33 = b[8];
-  return set(
-    out,
-    a11 * b11 + a12 * b21 + a13 * b31,
-    a11 * b12 + a12 * b22 + a13 * b32,
-    a11 * b13 + a12 * b23 + a13 * b33,
-    a21 * b11 + a22 * b21 + a23 * b31,
-    a21 * b12 + a22 * b22 + a23 * b32,
-    a21 * b13 + a22 * b23 + a23 * b33,
-    a31 * b11 + a32 * b21 + a33 * b31,
-    a31 * b12 + a32 * b22 + a33 * b32,
-    a31 * b13 + a32 * b23 + a33 * b33,
-  );
+  out[0] = a11 * b11 + a12 * b21 + a13 * b31;
+  out[3] = a11 * b12 + a12 * b22 + a13 * b32;
+  out[6] = a11 * b13 + a12 * b23 + a13 * b33;
+  out[1] = a21 * b11 + a22 * b21 + a23 * b31;
+  out[4] = a21 * b12 + a22 * b22 + a23 * b32;
+  out[7] = a21 * b13 + a22 * b23 + a23 * b33;
+  out[2] = a31 * b11 + a32 * b21 + a33 * b31;
+  out[5] = a31 * b12 + a32 * b22 + a33 * b32;
+  out[8] = a31 * b13 + a32 * b23 + a33 * b33;
+  return out;
 };
 
 export const multiplyScalar = (out: Matrix3, m: ReadonlyFloats, s: number): Matrix3 => {
