@@ -4,7 +4,7 @@
   "entry": [
     "packages/*/src/[A-Z]*.ts",
     "packages/*/tests/**/*.test.ts",
-    "packages/*/tests/**/*.bench.ts",
+    "packages/*/tests/bench/*.ts",
     "**/vite.config.ts"
   ],
   // The Effect language service plugin named in tsconfig.json comes from @effect/tsgo.
