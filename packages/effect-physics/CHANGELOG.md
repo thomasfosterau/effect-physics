@@ -1,5 +1,21 @@
 # @thomasfosterau/effect-physics
 
+## 0.4.0
+
+### Minor Changes
+
+- [#33](https://github.com/thomasfosterau/effect-physics/pull/33) [`ab6ea36`](https://github.com/thomasfosterau/effect-physics/commit/ab6ea362e8ab8c7561d06072fef7f2698f0eb4ef) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - Add `Rolling`: a ball meeting the ground. `bounce` applies the impact impulse (restitution that falls off with impact speed, ploughing into soft ground, Coulomb friction against the contact slip that trades spin for speed), and `step` slides the ball until friction makes it roll, then slows it with rolling resistance and speed-proportional grass drag, runs it down slopes and winds pivoting spin down. `rollingDistance` and `rollingTime` give the closed forms on flat ground.
+
+- [#28](https://github.com/thomasfosterau/effect-physics/pull/28) [`0938953`](https://github.com/thomasfosterau/effect-physics/commit/09389531dcb7f68083ef81b18cf9009fad36e5e2) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - `Xpbd` ends each substep with Müller et al.'s velocity solve for contacts, without restitution (on unless `velocitySolve: false`): each contact's normal velocity is taken off, so a body pushed out of an overlap no longer flies off and one contact pass per substep holds a pile of logs. `World.rolls` and `rollCount` are now `contacts` and `contactCount`, with each contact's levers.
+
+### Patch Changes
+
+- [#27](https://github.com/thomasfosterau/effect-physics/pull/27) [`bf5aa1d`](https://github.com/thomasfosterau/effect-physics/commit/bf5aa1d08126f1098cde0037665ddcd63148b1ae) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - `Xpbd` friction between bodies takes each log's slide and lever on its axis along its length, and at the contact surface only across it. A log resting on another loose log no longer walks along its length (it crept millimetres a second and fell off a heap), and a heap of logs now comes fully to rest.
+
+- [#32](https://github.com/thomasfosterau/effect-physics/pull/32) [`d56e436`](https://github.com/thomasfosterau/effect-physics/commit/d56e436169fb543a584bcf8d8cf51709224b5019) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - `Xpbd` contacts are cheaper: a capsule's inverse inertia uses its symmetry about its axis, friction measures a contact's slide with one relative turn instead of two pose round trips, and the contact kernels take plain square roots. Results change only by rounding.
+
+- [#29](https://github.com/thomasfosterau/effect-physics/pull/29) [`12d24fc`](https://github.com/thomasfosterau/effect-physics/commit/12d24fc3edb4063f573f37af09595c827dd3998d) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - `Xpbd` friction follows Coulomb's law: its λ is capped at `friction` times the contact's normal λ. It was capped by the penetration depth, which held about four times harder, so a log slid along a slope stopped in a fifth of the distance it should.
+
 ## 0.3.0
 
 ### Minor Changes
