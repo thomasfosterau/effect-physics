@@ -68,6 +68,11 @@
       "types": "./dist/Frustum.d.ts",
       "default": "./dist/Frustum.js"
     },
+    "./Gait": {
+      "effect-physics-source": "./src/Gait.ts",
+      "types": "./dist/Gait.d.ts",
+      "default": "./dist/Gait.js"
+    },
     "./MathUtils": {
       "effect-physics-source": "./src/MathUtils.ts",
       "types": "./dist/MathUtils.d.ts",

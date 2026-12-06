@@ -13,6 +13,7 @@ export default defineConfig({
       Euler: "src/Euler.ts",
       Floats: "src/Floats.ts",
       Frustum: "src/Frustum.ts",
+      Gait: "src/Gait.ts",
       MathUtils: "src/MathUtils.ts",
       Matrix3: "src/Matrix3.ts",
       Matrix4: "src/Matrix4.ts",

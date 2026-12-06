@@ -18,6 +18,7 @@ export * as Floats from "./Floats.ts";
 
 /** View frustums, for culling. */
 export * as Frustum from "./Frustum.ts";
+export * as Gait from "./Gait.ts";
 
 /** Ground that keeps marks: dents, crumbled crust, scrapes and worn turf from contacts. */
 export * as Imprint from "./Imprint.ts";
