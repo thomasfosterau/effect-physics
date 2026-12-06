@@ -128,11 +128,13 @@ export interface World {
   /** The last contact pass's contacts, for rolling resistance: seven numbers each (bodies, depth, radius, normal). */
   rolls: Float64Array;
   rollCount: number;
-  /** The last contact pass's contacts, for restitution: nine numbers each (bodies, normal, point, normal speed before). */
+  /** The first contact pass's contacts, for restitution: nine numbers each (bodies, normal, point, normal speed before). */
   hits: Float64Array;
   hitCount: number;
   /** Whether this is the substep's last contact pass. */
   lastPass: boolean;
+  /** Whether this is the substep's first contact pass, which notes hits for restitution. */
+  firstPass: boolean;
   readonly scratch: Float64Array;
   readonly contact: Float64Array;
   readonly contact2: Float64Array;
@@ -209,6 +211,7 @@ export const make = (options: Options = {}): World => {
     hits: new Float64Array(9 * 16),
     hitCount: 0,
     lastPass: false,
+    firstPass: false,
     scratch: new Float64Array(64),
     contact: new Float64Array(7),
     contact2: new Float64Array(7),
@@ -761,7 +764,7 @@ const solveGround = (world: World, ground: ReadonlyFloats, b: number, end: numbe
   s[S_C] = nx * depth;
   s[S_C + 1] = ny * depth;
   s[S_C + 2] = nz * depth;
-  if (world.lastPass)
+  if (world.firstPass)
     hit(
       world,
       b,
@@ -1044,8 +1047,8 @@ const noteImpact = (world: World, b: number, speed: number): void => {
 const restitutionOf = (world: World, b: number): number => (b >= 0 ? world.restitution[b] : 0);
 
 /**
- * Restitution (Müller et al. 2020, §3.6): at each contact the last pass
- * found, sets the bodies' relative normal speed to `−e` times what it was
+ * Restitution (Müller et al. 2020, §3.6): at each contact the first pass
+ * found (later passes see it already pushed apart), sets the bodies' relative normal speed to `−e` times what it was
  * before the solve. Below the speed gravity gives in two substeps it bounces
  * nothing, so resting bodies stay at rest.
  */
@@ -1163,7 +1166,7 @@ const solveContact = (
     s[S_R1 + c] = contact[4 + c] - x[3 * a + c];
     s[S_R2 + c] = contact[4 + c] - x[3 * b + c];
   }
-  if (world.lastPass)
+  if (world.firstPass)
     hit(world, a, b, contact[0], contact[1], contact[2], contact[4], contact[5], contact[6]);
   applyPositional(world, a, b, 0);
   // Static friction against the two contact points' relative slide.
@@ -1325,6 +1328,7 @@ const substep = (world: World, h: number): void => {
   world.hitCount = 0;
   for (let pass = 0; pass < world.contactIterations; pass++) {
     world.lastPass = pass === world.contactIterations - 1;
+    world.firstPass = pass === 0;
     if (world.collisions) solveContacts(world);
     if (Option.isSome(world.ground)) solveGrounds(world, world.ground.value);
   }

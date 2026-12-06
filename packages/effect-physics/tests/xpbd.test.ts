@@ -405,8 +405,8 @@ describe("distance constraints", () => {
 
 describe("restitution and impacts", () => {
   /** A ball dropped from `height` onto the ground; its first bounce's peak height. */
-  const bounce = (restitution: number, height = 1) => {
-    const world = Xpbd.make({ friction: 0.5 });
+  const bounce = (restitution: number, height = 1, contactIterations = 1) => {
+    const world = Xpbd.make({ friction: 0.5, contactIterations });
     const ball = Xpbd.addSphere(world, {
       mass: 0.16,
       radius: 0.036,
@@ -449,6 +449,11 @@ describe("restitution and impacts", () => {
     assert.isBelow(world.impact[resting], 0.5);
     assert.closeTo(world.position[3 * resting + 1], 0.1, 1e-3);
     assert.isBelow(Math.abs(world.velocity[3 * resting + 1]), 1e-3);
+  });
+
+  it("bounces the same with several contact passes", () => {
+    assert.closeTo(bounce(0.6, 1, 3).peak, 0.36, 0.04);
+    assert.closeTo(bounce(0.6, 1, 3).hardest, Math.sqrt(2 * 9.81), 0.15);
   });
 
   it("a dead body does not bounce", () => {
