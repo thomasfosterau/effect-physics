@@ -405,25 +405,23 @@ export const multiply = (out: Matrix4, a: ReadonlyFloats, b: ReadonlyFloats): Ma
     b42 = b[7],
     b43 = b[11],
     b44 = b[15];
-  return set(
-    out,
-    a11 * b11 + a12 * b21 + a13 * b31 + a14 * b41,
-    a11 * b12 + a12 * b22 + a13 * b32 + a14 * b42,
-    a11 * b13 + a12 * b23 + a13 * b33 + a14 * b43,
-    a11 * b14 + a12 * b24 + a13 * b34 + a14 * b44,
-    a21 * b11 + a22 * b21 + a23 * b31 + a24 * b41,
-    a21 * b12 + a22 * b22 + a23 * b32 + a24 * b42,
-    a21 * b13 + a22 * b23 + a23 * b33 + a24 * b43,
-    a21 * b14 + a22 * b24 + a23 * b34 + a24 * b44,
-    a31 * b11 + a32 * b21 + a33 * b31 + a34 * b41,
-    a31 * b12 + a32 * b22 + a33 * b32 + a34 * b42,
-    a31 * b13 + a32 * b23 + a33 * b33 + a34 * b43,
-    a31 * b14 + a32 * b24 + a33 * b34 + a34 * b44,
-    a41 * b11 + a42 * b21 + a43 * b31 + a44 * b41,
-    a41 * b12 + a42 * b22 + a43 * b32 + a44 * b42,
-    a41 * b13 + a42 * b23 + a43 * b33 + a44 * b43,
-    a41 * b14 + a42 * b24 + a43 * b34 + a44 * b44,
-  );
+  out[0] = a11 * b11 + a12 * b21 + a13 * b31 + a14 * b41;
+  out[4] = a11 * b12 + a12 * b22 + a13 * b32 + a14 * b42;
+  out[8] = a11 * b13 + a12 * b23 + a13 * b33 + a14 * b43;
+  out[12] = a11 * b14 + a12 * b24 + a13 * b34 + a14 * b44;
+  out[1] = a21 * b11 + a22 * b21 + a23 * b31 + a24 * b41;
+  out[5] = a21 * b12 + a22 * b22 + a23 * b32 + a24 * b42;
+  out[9] = a21 * b13 + a22 * b23 + a23 * b33 + a24 * b43;
+  out[13] = a21 * b14 + a22 * b24 + a23 * b34 + a24 * b44;
+  out[2] = a31 * b11 + a32 * b21 + a33 * b31 + a34 * b41;
+  out[6] = a31 * b12 + a32 * b22 + a33 * b32 + a34 * b42;
+  out[10] = a31 * b13 + a32 * b23 + a33 * b33 + a34 * b43;
+  out[14] = a31 * b14 + a32 * b24 + a33 * b34 + a34 * b44;
+  out[3] = a41 * b11 + a42 * b21 + a43 * b31 + a44 * b41;
+  out[7] = a41 * b12 + a42 * b22 + a43 * b32 + a44 * b42;
+  out[11] = a41 * b13 + a42 * b23 + a43 * b33 + a44 * b43;
+  out[15] = a41 * b14 + a42 * b24 + a43 * b34 + a44 * b44;
+  return out;
 };
 
 export const multiplyScalar = (out: Matrix4, m: ReadonlyFloats, s: number): Matrix4 => {
@@ -550,97 +548,107 @@ export const invert = (out: Matrix4, m: ReadonlyFloats): Matrix4 => {
   const det = n11 * t11 + n21 * t12 + n31 * t13 + n41 * t14;
   if (det === 0) return set(out, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
   const k = 1 / det;
-  return set(
-    out,
-    t11 * k,
-    t12 * k,
-    t13 * k,
-    t14 * k,
+  out[0] = t11 * k;
+  out[4] = t12 * k;
+  out[8] = t13 * k;
+  out[12] = t14 * k;
+  out[1] =
     (n24 * n33 * n41 -
       n23 * n34 * n41 -
       n24 * n31 * n43 +
       n21 * n34 * n43 +
       n23 * n31 * n44 -
       n21 * n33 * n44) *
-      k,
+    k;
+  out[5] =
     (n13 * n34 * n41 -
       n14 * n33 * n41 +
       n14 * n31 * n43 -
       n11 * n34 * n43 -
       n13 * n31 * n44 +
       n11 * n33 * n44) *
-      k,
+    k;
+  out[9] =
     (n14 * n23 * n41 -
       n13 * n24 * n41 -
       n14 * n21 * n43 +
       n11 * n24 * n43 +
       n13 * n21 * n44 -
       n11 * n23 * n44) *
-      k,
+    k;
+  out[13] =
     (n13 * n24 * n31 -
       n14 * n23 * n31 +
       n14 * n21 * n33 -
       n11 * n24 * n33 -
       n13 * n21 * n34 +
       n11 * n23 * n34) *
-      k,
+    k;
+  out[2] =
     (n22 * n34 * n41 -
       n24 * n32 * n41 +
       n24 * n31 * n42 -
       n21 * n34 * n42 -
       n22 * n31 * n44 +
       n21 * n32 * n44) *
-      k,
+    k;
+  out[6] =
     (n14 * n32 * n41 -
       n12 * n34 * n41 -
       n14 * n31 * n42 +
       n11 * n34 * n42 +
       n12 * n31 * n44 -
       n11 * n32 * n44) *
-      k,
+    k;
+  out[10] =
     (n12 * n24 * n41 -
       n14 * n22 * n41 +
       n14 * n21 * n42 -
       n11 * n24 * n42 -
       n12 * n21 * n44 +
       n11 * n22 * n44) *
-      k,
+    k;
+  out[14] =
     (n14 * n22 * n31 -
       n12 * n24 * n31 -
       n14 * n21 * n32 +
       n11 * n24 * n32 +
       n12 * n21 * n34 -
       n11 * n22 * n34) *
-      k,
+    k;
+  out[3] =
     (n23 * n32 * n41 -
       n22 * n33 * n41 -
       n23 * n31 * n42 +
       n21 * n33 * n42 +
       n22 * n31 * n43 -
       n21 * n32 * n43) *
-      k,
+    k;
+  out[7] =
     (n12 * n33 * n41 -
       n13 * n32 * n41 +
       n13 * n31 * n42 -
       n11 * n33 * n42 -
       n12 * n31 * n43 +
       n11 * n32 * n43) *
-      k,
+    k;
+  out[11] =
     (n13 * n22 * n41 -
       n12 * n23 * n41 -
       n13 * n21 * n42 +
       n11 * n23 * n42 +
       n12 * n21 * n43 -
       n11 * n22 * n43) *
-      k,
+    k;
+  out[15] =
     (n12 * n23 * n31 -
       n13 * n22 * n31 +
       n13 * n21 * n32 -
       n11 * n23 * n32 -
       n12 * n21 * n33 +
       n11 * n22 * n33) *
-      k,
-  );
+    k;
+  return out;
 };
 
 /** `m` with its first three columns scaled by `v` (a scale applied before `m`). */
