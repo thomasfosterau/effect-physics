@@ -487,18 +487,25 @@ export const capsuleBox = (out: Contact, capsule: ReadonlyFloats, box: ReadonlyF
   return pointBox(out, ax + dx * t, ay + dy * t, az + dz * t, capsule[6], box);
 };
 
-/** Box `a` against box `b`, both axis-aligned: separated along the axis of least overlap. */
+/**
+ * Box `a` against box `b`, both axis-aligned: separated along the axis that
+ * needs the shortest push. Along each axis that push is the lesser of
+ * `a`'s max past `b`'s min and `b`'s max past `a`'s min, which exceeds the
+ * overlap's width when one box spans the other.
+ */
 export const boxBox = (out: Contact, a: ReadonlyFloats, b: ReadonlyFloats): boolean => {
   let axis = -1;
   let depth = Infinity;
   let sign = 1;
   for (let i = 0; i < 3; i++) {
-    const overlap = Math.min(a[i + 3], b[i + 3]) - Math.max(a[i], b[i]);
-    if (overlap < 0) return false;
-    if (overlap < depth) {
-      depth = overlap;
+    const below = a[i + 3] - b[i];
+    const above = b[i + 3] - a[i];
+    if (below < 0 || above < 0) return false;
+    const push = Math.min(below, above);
+    if (push < depth) {
+      depth = push;
       axis = i;
-      sign = a[i] + a[i + 3] < b[i] + b[i + 3] ? -1 : 1;
+      sign = below < above ? -1 : 1;
     }
   }
   // The centre of the overlap region.

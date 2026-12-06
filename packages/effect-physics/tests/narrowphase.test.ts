@@ -198,6 +198,17 @@ describe("contacts", () => {
     assert.isBelow(Math.abs(contact[3] - 0.1), 1e-12);
   });
 
+  it("box–box: a box spanning the other is pushed clear, not by the overlap's width", () => {
+    // A thin wall through the unit cube: the cube must move 0.5 along +x to clear it.
+    assert.isTrue(Narrowphase.boxBox(contact, [0, 0, 0, 1, 1, 1], [0.4, -5, -5, 0.5, 5, 5]));
+    assert.deepStrictEqual(Array.from(contact).slice(0, 3), [1, 0, 0]);
+    assert.isBelow(Math.abs(contact[3] - 0.5), 1e-12);
+    // And the other way round: the wall moves 0.5 along −x.
+    assert.isTrue(Narrowphase.boxBox(contact, [0.4, -5, -5, 0.5, 5, 5], [0, 0, 0, 1, 1, 1]));
+    assert.deepStrictEqual(Array.from(contact).slice(0, 3), [-1, 0, 0]);
+    assert.isBelow(Math.abs(contact[3] - 0.5), 1e-12);
+  });
+
   it("capsule manifold: two contacts for capsules side by side, one otherwise", () => {
     const first = Narrowphase.makeContact();
     const second = Narrowphase.makeContact();
