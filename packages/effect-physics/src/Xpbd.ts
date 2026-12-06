@@ -1018,9 +1018,9 @@ const hit = (
   const closing =
     normalSpeed(world, b1, nx, ny, nz, px, py, pz) - normalSpeed(world, b2, nx, ny, nz, px, py, pz);
   if (closing >= 0) return;
-  if (b1 >= 0 && -closing > world.impact[b1]) world.impact[b1] = -closing;
-  if (b2 >= 0 && -closing > world.impact[b2]) world.impact[b2] = -closing;
-  const e = Math.max(b1 >= 0 ? world.restitution[b1] : 0, b2 >= 0 ? world.restitution[b2] : 0);
+  noteImpact(world, b1, -closing);
+  noteImpact(world, b2, -closing);
+  const e = Math.max(restitutionOf(world, b1), restitutionOf(world, b2));
   if (e <= 0) return;
   if (world.hits.length < 9 * (world.hitCount + 1))
     world.hits = grown(world.hits, 2 * world.hits.length);
@@ -1036,6 +1036,12 @@ const hit = (
   r[o + 7] = pz;
   r[o + 8] = closing * e;
 };
+
+const noteImpact = (world: World, b: number, speed: number): void => {
+  if (b >= 0 && speed > world.impact[b]) world.impact[b] = speed;
+};
+
+const restitutionOf = (world: World, b: number): number => (b >= 0 ? world.restitution[b] : 0);
 
 /**
  * Restitution (Müller et al. 2020, §3.6): at each contact the last pass
