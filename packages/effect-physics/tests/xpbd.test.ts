@@ -402,3 +402,82 @@ describe("distance constraints", () => {
     assert.isBelow(Math.abs(hang(0.01) - (1 + 2 * 9.81 * 0.01)), 0.01);
   });
 });
+
+describe("restitution and impacts", () => {
+  /** A ball dropped from `height` onto the ground; its first bounce's peak height. */
+  const bounce = (restitution: number, height = 1, contactIterations = 1) => {
+    const world = Xpbd.make({ friction: 0.5, contactIterations });
+    const ball = Xpbd.addSphere(world, {
+      mass: 0.16,
+      radius: 0.036,
+      position: [0, 0.036 + height, 0],
+      restitution,
+    });
+    let hardest = 0;
+    let bounced = false;
+    let peak = 0;
+    for (let n = 0; n < 240; n++) {
+      Xpbd.step(world, 1 / 60);
+      hardest = Math.max(hardest, world.impact[ball]);
+      const vy = world.velocity[3 * ball + 1];
+      if (world.impact[ball] > 0) bounced = true;
+      if (bounced) peak = Math.max(peak, world.position[3 * ball + 1] - 0.036);
+      if (bounced && vy < 0 && peak > 0) break;
+    }
+    return { peak, hardest };
+  };
+
+  it("bounces back to about e² of the drop height", () => {
+    for (const e of [0.3, 0.6, 0.9]) {
+      const { peak } = bounce(e);
+      assert.closeTo(peak, e * e, 0.04);
+    }
+  });
+
+  it("reports how hard each body hit, and nothing once it rests", () => {
+    const { hardest } = bounce(0.5);
+    // Dropped 1 m: about √(2g) = 4.43 m/s.
+    assert.closeTo(hardest, Math.sqrt(2 * 9.81), 0.15);
+    const world = Xpbd.make();
+    const resting = Xpbd.addSphere(world, {
+      mass: 1,
+      radius: 0.1,
+      position: [0, 0.1, 0],
+      restitution: 0.8,
+    });
+    for (let n = 0; n < 60; n++) Xpbd.step(world, 1 / 60);
+    assert.isBelow(world.impact[resting], 0.5);
+    assert.closeTo(world.position[3 * resting + 1], 0.1, 1e-3);
+    assert.isBelow(Math.abs(world.velocity[3 * resting + 1]), 1e-3);
+  });
+
+  it("bounces the same with several contact passes", () => {
+    assert.closeTo(bounce(0.6, 1, 3).peak, 0.36, 0.04);
+    assert.closeTo(bounce(0.6, 1, 3).hardest, Math.sqrt(2 * 9.81), 0.15);
+  });
+
+  it("a dead body does not bounce", () => {
+    assert.isBelow(bounce(0).peak, 0.01);
+  });
+
+  it("bodies rebound off each other, sharing the impulse by mass", () => {
+    const world = Xpbd.make({ ground: false, gravity: [0, 0, 0], collisions: true });
+    const a = Xpbd.addSphere(world, {
+      mass: 1,
+      radius: 0.1,
+      position: [-0.5, 0, 0],
+      restitution: 1,
+    });
+    const b = Xpbd.addSphere(world, {
+      mass: 1,
+      radius: 0.1,
+      position: [0.5, 0, 0],
+      restitution: 1,
+    });
+    world.velocity[3 * a] = 2;
+    for (let n = 0; n < 60; n++) Xpbd.step(world, 1 / 60);
+    // Equal masses, elastic: the first stops and the second carries on.
+    assert.closeTo(world.velocity[3 * a], 0, 0.1);
+    assert.closeTo(world.velocity[3 * b], 2, 0.1);
+  });
+});
