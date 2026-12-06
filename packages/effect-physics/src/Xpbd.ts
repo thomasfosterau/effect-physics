@@ -483,7 +483,8 @@ const crossInto = (s: Float64Array, ro: number, po: number): void => {
 /**
  * XPBD's update for the correction at `S_C`, with the bodies' points at
  * scratch offsets `r1` and `r2` (−1 for a rotation): its direction at `S_N`
- * the impulse λ·n at `S_P`, and λ at `S_L`. False when there is nothing to correct.
+ * the impulse λ·n at `S_P`, and λ at `S_L`, at most `limit`. False (and λ
+ * zero) when there is nothing to correct.
  */
 const correction = (
   world: World,
@@ -492,8 +493,10 @@ const correction = (
   b2: number,
   r2: number,
   compliance: number,
+  limit: number,
 ): boolean => {
   const s = world.scratch;
+  s[S_L] = 0;
   const c = hypot3(s[S_C], s[S_C + 1], s[S_C + 2]);
   if (c < 1e-9) return false;
   const k = 1 / c;
@@ -502,7 +505,7 @@ const correction = (
   s[S_N + 2] = s[S_C + 2] * k;
   const w = weight(world, b1, r1, S_N, S_K1) + weight(world, b2, r2, S_N, S_K2);
   if (w <= 0) return false;
-  const lambda = c / (w + compliance);
+  const lambda = Math.min(c / (w + compliance), limit);
   s[S_L] = lambda;
   s[S_P] = s[S_N] * lambda;
   s[S_P + 1] = s[S_N + 1] * lambda;
@@ -513,10 +516,17 @@ const correction = (
 /**
  * Moves body `b1`'s point at offset `S_R1` along the correction at `S_C`,
  * and body `b2`'s point at `S_R2` against it, shared by their generalised
- * inverse masses. `compliance` (XPBD's α / h²) makes it a spring.
+ * inverse masses. `compliance` (XPBD's α / h²) makes it a spring; `limit`
+ * caps its λ.
  */
-const applyPositional = (world: World, b1: number, b2: number, compliance: number): void => {
-  if (!correction(world, b1, S_R1, b2, S_R2, compliance)) return;
+const applyPositional = (
+  world: World,
+  b1: number,
+  b2: number,
+  compliance: number,
+  limit = Infinity,
+): void => {
+  if (!correction(world, b1, S_R1, b2, S_R2, compliance, limit)) return;
   const s = world.scratch;
   const position = world.position;
   if (isDynamic(world, b1)) {
@@ -539,7 +549,7 @@ const applyPositional = (world: World, b1: number, b2: number, compliance: numbe
 
 /** Turns body `b1` by the rotation vector at `S_C` and `b2` the other way, shared by their inertia. */
 const applyAngular = (world: World, b1: number, b2: number, compliance: number): void => {
-  if (!correction(world, b1, -1, b2, -1, compliance)) return;
+  if (!correction(world, b1, -1, b2, -1, compliance, Infinity)) return;
   const s = world.scratch;
   const l = s[S_L];
   if (isDynamic(world, b1))
@@ -759,6 +769,7 @@ const solveGround = (world: World, ground: ReadonlyFloats, b: number, end: numbe
   s[S_C + 1] = ny * depth;
   s[S_C + 2] = nz * depth;
   applyPositional(world, b, -1, 0);
+  const normal = s[S_L];
   // Static friction: undo the contact point's slide along the ground this
   // substep, as far as friction holds.
   const pq = world.previousOrientation;
@@ -772,7 +783,7 @@ const solveGround = (world: World, ground: ReadonlyFloats, b: number, end: numbe
     world,
     b,
     -1,
-    depth,
+    normal,
     x[3 * b] + s[S_R1] - wasX,
     x[3 * b + 1] + s[S_R1 + 1] - wasY,
     x[3 * b + 2] + s[S_R1 + 2] - wasZ,
@@ -783,12 +794,15 @@ const solveGround = (world: World, ground: ReadonlyFloats, b: number, end: numbe
   note(world, b, -1, depth, world.radius[b], ground, S_R1, S_R1);
 };
 
-/** Undoes up to `friction · depth` of the tangential part of displacement `d` across normal `n`. */
+/**
+ * Undoes the tangential part of displacement `d` across normal `n`, with λ at
+ * most `friction` times the normal correction's λ, `normal` (Coulomb's law).
+ */
 const slide = (
   world: World,
   b1: number,
   b2: number,
-  depth: number,
+  normal: number,
   dx: number,
   dy: number,
   dz: number,
@@ -802,12 +816,12 @@ const slide = (
   const ty = dy - ny * dn;
   const tz = dz - nz * dn;
   const length = hypot3(tx, ty, tz);
-  if (length < 1e-9) return;
-  const k = -Math.min(1, (world.friction * depth) / length);
-  s[S_C] = tx * k;
-  s[S_C + 1] = ty * k;
-  s[S_C + 2] = tz * k;
-  applyPositional(world, b1, b2, 0);
+  const limit = world.friction * normal;
+  if (length < 1e-9 || limit <= 0) return;
+  s[S_C] = -tx;
+  s[S_C + 1] = -ty;
+  s[S_C + 2] = -tz;
+  applyPositional(world, b1, b2, 0, limit);
 };
 
 /**
@@ -1087,13 +1101,14 @@ const solveContact = (
     s[S_R2 + c] = contact[4 + c] - x[3 * b + c];
   }
   applyPositional(world, a, b, 0);
-  holdPair(world, a, b, contact, depth);
+  holdPair(world, a, b, contact, s[S_L]);
   note(world, a, b, depth, radius, contact, S_A + 3, S_B + 3);
 };
 
 /**
- * Static friction between bodies `a` and `b` at `contact`: undoes up to
- * `friction · depth` of their relative slide this substep. Along each body's
+ * Static friction between bodies `a` and `b` at `contact`: undoes their
+ * relative slide this substep, with λ at most `friction` times the normal
+ * correction's λ, `normal` (Coulomb's law). Along each body's
  * length the slide and the lever are taken on its axis, and only across it at
  * the contact surface: a log rocking on its two end contacts then doesn't read
  * as slip, which friction would turn into a walk along its length.
@@ -1103,7 +1118,7 @@ const holdPair = (
   a: number,
   b: number,
   contact: Float64Array,
-  depth: number,
+  normal: number,
 ): void => {
   axisSlide(world, a, world.capsuleA, contact, S_A);
   axisSlide(world, b, world.capsuleB, contact, S_B);
@@ -1126,7 +1141,7 @@ const holdPair = (
   const weights =
     axisWeight(world, a, S_A, contact, S_K1) + axisWeight(world, b, S_B, contact, S_K2);
   if (weights <= 0) return;
-  const lambda = Math.min(length, world.friction * depth) / weights;
+  const lambda = Math.min(length / weights, world.friction * normal);
   shove(world, a, S_K1, -lambda);
   shove(world, b, S_K2, lambda);
 };
