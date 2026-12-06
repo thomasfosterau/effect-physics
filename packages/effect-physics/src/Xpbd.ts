@@ -358,6 +358,13 @@ const CONTACT = 13; // numbers per noted contact
 
 const isDynamic = (world: World, i: number): boolean => i >= 0 && world.mass[i] !== Infinity;
 
+/**
+ * `|v|` by the plain square root, for the contact kernels' displacements
+ * (metres), whose squares neither overflow nor, above the 1e-9 cut-offs,
+ * underflow: much cheaper than `hypot3`'s scaling.
+ */
+const length3 = (x: number, y: number, z: number): number => Math.sqrt(x * x + y * y + z * z);
+
 /** `v` rotated by `q`, written at `out[o]`: `v + 2w(u × v) + u × (2(u × v))`. */
 const rotate = (
   out: Floats,
@@ -450,8 +457,78 @@ const rotationVector = (out: Floats, o: number, q: ReadonlyFloats, qo: number): 
   out[o + 2] = s * z * k;
 };
 
-/** Body `i`'s inverse inertia applied to world vector `v[vo]`, written at `out[o]`. */
+/**
+ * Body `i`'s inverse inertia applied to world vector `v[vo]`, written at
+ * `out[o]`. A capsule's inertia is symmetric about its axis, so the work is
+ * `v / I⊥ + (1 / I∥ − 1 / I⊥)(u · v) u` with `u` the axis in world space.
+ */
 const inverseInertia = (
+  world: World,
+  i: number,
+  out: Floats,
+  o: number,
+  v: ReadonlyFloats,
+  vo: number,
+): void => {
+  const inertia = world.inertia;
+  const ix = inertia[3 * i];
+  const iy = inertia[3 * i + 1];
+  const iz = inertia[3 * i + 2];
+  if (ix === iy) symmetric(world, i, out, o, v, vo, 2, ix, iz);
+  else if (iy === iz) symmetric(world, i, out, o, v, vo, 0, iy, ix);
+  else if (ix === iz) symmetric(world, i, out, o, v, vo, 1, ix, iy);
+  else general(world, i, out, o, v, vo);
+};
+
+/** `inverseInertia` for a body whose own axis `axis` (0–2) has moment `along`, the other two `across`. */
+const symmetric = (
+  world: World,
+  i: number,
+  out: Floats,
+  o: number,
+  v: ReadonlyFloats,
+  vo: number,
+  axis: number,
+  across: number,
+  along: number,
+): void => {
+  const vx = v[vo];
+  const vy = v[vo + 1];
+  const vz = v[vo + 2];
+  const k = 1 / across;
+  const extra = 1 / along - k;
+  if (extra === 0) {
+    out[o] = vx * k;
+    out[o + 1] = vy * k;
+    out[o + 2] = vz * k;
+    return;
+  }
+  // The body's own axis in world space: a column of its rotation matrix.
+  const q = world.orientation;
+  const x = q[4 * i];
+  const y = q[4 * i + 1];
+  const z = q[4 * i + 2];
+  const w = q[4 * i + 3];
+  let ux = 1 - 2 * (y * y + z * z);
+  let uy = 2 * (x * y + w * z);
+  let uz = 2 * (x * z - w * y);
+  if (axis === 1) {
+    ux = 2 * (x * y - w * z);
+    uy = 1 - 2 * (x * x + z * z);
+    uz = 2 * (y * z + w * x);
+  } else if (axis === 2) {
+    ux = 2 * (x * z + w * y);
+    uy = 2 * (y * z - w * x);
+    uz = 1 - 2 * (x * x + y * y);
+  }
+  const d = (ux * vx + uy * vy + uz * vz) * extra;
+  out[o] = vx * k + ux * d;
+  out[o + 1] = vy * k + uy * d;
+  out[o + 2] = vz * k + uz * d;
+};
+
+/** `inverseInertia` for any principal moments: into the body's frame, scaled, and back. */
+const general = (
   world: World,
   i: number,
   out: Floats,
@@ -524,7 +601,7 @@ const correction = (
 ): boolean => {
   const s = world.scratch;
   s[S_L] = 0;
-  const c = hypot3(s[S_C], s[S_C + 1], s[S_C + 2]);
+  const c = length3(s[S_C], s[S_C + 1], s[S_C + 2]);
   if (c < 1e-9) return false;
   const k = 1 / c;
   s[S_N] = s[S_C] * k;
@@ -1037,48 +1114,6 @@ const joined = (world: World, a: number, b: number): boolean => {
   return false;
 };
 
-/** Where the point of body `b` at world `p` was at the start of the substep, at `out[o]`. */
-const previousPoint = (
-  world: World,
-  b: number,
-  px: number,
-  py: number,
-  pz: number,
-  out: Floats,
-  o: number,
-): void => {
-  const q = world.orientation;
-  const x = world.position;
-  // The point in the body's frame now, then placed by its previous pose.
-  rotate(
-    out,
-    o,
-    -q[4 * b],
-    -q[4 * b + 1],
-    -q[4 * b + 2],
-    q[4 * b + 3],
-    px - x[3 * b],
-    py - x[3 * b + 1],
-    pz - x[3 * b + 2],
-  );
-  const pq = world.previousOrientation;
-  rotate(
-    out,
-    o,
-    pq[4 * b],
-    pq[4 * b + 1],
-    pq[4 * b + 2],
-    pq[4 * b + 3],
-    out[o],
-    out[o + 1],
-    out[o + 2],
-  );
-  const pp = world.previousPosition;
-  out[o] += pp[3 * b];
-  out[o + 1] += pp[3 * b + 1];
-  out[o + 2] += pp[3 * b + 2];
-};
-
 /**
  * Velocity of body `b`'s material at world point `p` along `n`: `(v + ω × r) · n`
  * with `r = p − x`. Zero for a static body or none (−1).
@@ -1309,7 +1344,7 @@ const holdPair = (
   tx -= nx * dn;
   ty -= ny * dn;
   tz -= nz * dn;
-  const length = hypot3(tx, ty, tz);
+  const length = length3(tx, ty, tz);
   if (length < 1e-9) return;
   s[S_N] = tx / length;
   s[S_N + 1] = ty / length;
@@ -1340,7 +1375,7 @@ const axisSlide = (
   const lx = capsule[3] - capsule[0];
   const ly = capsule[4] - capsule[1];
   const lz = capsule[5] - capsule[2];
-  const length = hypot3(lx, ly, lz);
+  const length = length3(lx, ly, lz);
   const k = length > 0 ? 1 / length : 0;
   s[o] = lx * k;
   s[o + 1] = ly * k;
@@ -1353,21 +1388,41 @@ const axisSlide = (
     (py - x[3 * i + 1]) * contact[1] +
     (pz - x[3 * i + 2]) * contact[2];
   s[o + 9] = height;
-  const ax = px - height * contact[0];
-  const ay = py - height * contact[1];
-  const az = pz - height * contact[2];
-  s[o + 3] = ax - x[3 * i];
-  s[o + 4] = ay - x[3 * i + 1];
-  s[o + 5] = az - x[3 * i + 2];
-  previousPoint(world, i, ax, ay, az, s, S_Q1);
-  previousPoint(world, i, px, py, pz, s, S_Q3);
+  const rx = px - height * contact[0] - x[3 * i];
+  const ry = py - height * contact[1] - x[3 * i + 1];
+  const rz = pz - height * contact[2] - x[3 * i + 2];
+  s[o + 3] = rx;
+  s[o + 4] = ry;
+  s[o + 5] = rz;
+  // The turn from the body's pose now back to its pose at the substep's start.
+  const q = world.orientation;
+  const pq = world.previousOrientation;
+  multiply(
+    s,
+    S_Q1,
+    pq[4 * i],
+    pq[4 * i + 1],
+    pq[4 * i + 2],
+    pq[4 * i + 3],
+    -q[4 * i],
+    -q[4 * i + 1],
+    -q[4 * i + 2],
+    q[4 * i + 3],
+  );
+  const dx = s[S_Q1];
+  const dy = s[S_Q1 + 1];
+  const dz = s[S_Q1 + 2];
+  const dw = s[S_Q1 + 3];
   // The axis point's slide, plus the surface's extra slide across the axis.
-  const mx = ax - s[S_Q1];
-  const my = ay - s[S_Q1 + 1];
-  const mz = az - s[S_Q1 + 2];
-  let ex = px - s[S_Q3] - mx;
-  let ey = py - s[S_Q3 + 1] - my;
-  let ez = pz - s[S_Q3 + 2] - mz;
+  const pp = world.previousPosition;
+  rotate(s, S_Q3, dx, dy, dz, dw, rx, ry, rz);
+  const mx = rx + x[3 * i] - pp[3 * i] - s[S_Q3];
+  const my = ry + x[3 * i + 1] - pp[3 * i + 1] - s[S_Q3 + 1];
+  const mz = rz + x[3 * i + 2] - pp[3 * i + 2] - s[S_Q3 + 2];
+  rotate(s, S_Q3, dx, dy, dz, dw, contact[0], contact[1], contact[2]);
+  let ex = height * (contact[0] - s[S_Q3]);
+  let ey = height * (contact[1] - s[S_Q3 + 1]);
+  let ez = height * (contact[2] - s[S_Q3 + 2]);
   const along = ex * s[o] + ey * s[o + 1] + ez * s[o + 2];
   ex -= along * s[o];
   ey -= along * s[o + 1];
