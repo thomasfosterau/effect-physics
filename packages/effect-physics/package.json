@@ -113,6 +113,11 @@
       "types": "./dist/Ray.d.ts",
       "default": "./dist/Ray.js"
     },
+    "./Rolling": {
+      "effect-physics-source": "./src/Rolling.ts",
+      "types": "./dist/Rolling.d.ts",
+      "default": "./dist/Rolling.js"
+    },
     "./Sphere": {
       "effect-physics-source": "./src/Sphere.ts",
       "types": "./dist/Sphere.d.ts",
