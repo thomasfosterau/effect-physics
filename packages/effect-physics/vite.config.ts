@@ -22,6 +22,7 @@ export default defineConfig({
       Plane: "src/Plane.ts",
       Quaternion: "src/Quaternion.ts",
       Ray: "src/Ray.ts",
+      Imprint: "src/Imprint.ts",
       Rolling: "src/Rolling.ts",
       Sphere: "src/Sphere.ts",
       Vector2: "src/Vector2.ts",
