@@ -61,16 +61,17 @@ export default defineConfig({
       {
         // Benchmarks time plain loops over the kernels, and return their sink
         // from the test body so the work isn't optimised away.
-        files: ["packages/*/tests/bench/**"],
+        files: ["packages/*/tests/bench/**", "packages/*/tests/peers/**"],
         rules: {
           "effect/effect-run-in-body": "off",
           "effect/imperative-loops": "off",
         },
       },
       {
-        // The benchmark comparison runs under plain Node in CI: effect ships
-        // no Node FileSystem, and @effect/platform-node isn't a dependency.
-        files: ["packages/*/tests/bench/compare.ts"],
+        // Scripts run by plain Node (the benchmark comparison, the peer
+        // harnesses): effect ships no Node FileSystem, and
+        // @effect/platform-node isn't a dependency.
+        files: ["packages/*/tests/bench/compare.ts", "packages/*/tests/peers/**"],
         rules: {
           "effect/avoid-node-imports": "off",
           "effect/avoid-sync-fs": "off",

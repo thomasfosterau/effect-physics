@@ -148,3 +148,8 @@ vite.config.ts.timestamp-*
 # Turbo Repo
 .turbo
 .claude/worktrees/
+
+# Peer benchmark builds and results
+packages/*/tests/peers/rust/target/
+packages/*/results/
+__pycache__/

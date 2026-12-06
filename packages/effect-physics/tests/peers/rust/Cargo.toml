@@ -1,0 +1,17 @@
+[package]
+name = "effect-physics-peers"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+glam = "0.34"
+noise = "0.9"
+ode_solvers = "0.6"
+parry3d-f64 = "0.31"
+rapier3d-f64 = "0.36"
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
