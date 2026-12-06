@@ -100,7 +100,8 @@ const interleaved = new Float64Array(3 * points);
 // A projectile with quadratic drag, and a damped oscillator.
 const drag = 0.02;
 const ball = Ode.fromSecondOrder((a, _x, v) => {
-  const speed = Math.hypot(v[0], v[1], v[2]);
+  // `Math.sqrt`, as the Rust and Julia harnesses: V8 doesn't inline `Math.hypot`.
+  const speed = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
   a[0] = -drag * speed * v[0];
   a[1] = -drag * speed * v[1] - 9.81;
   a[2] = -drag * speed * v[2];
