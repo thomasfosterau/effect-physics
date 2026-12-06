@@ -116,11 +116,30 @@ const relativeRotation = (world: Xpbd.World) =>
     Xpbd.jointRotation(new Float64Array(4), world, world.joints[0]),
   );
 
-/** Runs both solvers side by side and returns the largest difference in any body's state. */
+/** Copies the reference's state into the world, so each frame is compared from the same start. */
+const sync = (scene: ReturnType<typeof twoRods>) => {
+  const { reference, world } = scene;
+  reference.bodies.forEach((body, b) => {
+    world.position.set([body.position.x, body.position.y, body.position.z], 3 * b);
+    const q = body.orientation;
+    world.orientation.set([q.x, q.y, q.z, q.w], 4 * b);
+    world.velocity.set([body.velocity.x, body.velocity.y, body.velocity.z], 3 * b);
+    const w = body.angularVelocity;
+    world.angularVelocity.set([w.x, w.y, w.z], 3 * b);
+  });
+};
+
+/**
+ * Runs both solvers side by side, starting every frame from the reference's
+ * state, and returns the largest difference in any body's state after a
+ * frame. (Over a whole run, rounding differences decide whether a contact
+ * starts a substep sooner or later, and the runs part.)
+ */
 const divergence = (scene: ReturnType<typeof twoRods>, seconds: number) => {
   const { reference, world } = scene;
   let worst = 0;
   for (let t = 0; t < seconds; t += 1 / 60) {
+    sync(scene);
     Xpbd.step(world, 1 / 60);
     Reference.stepRagdoll(reference, 1 / 60);
     reference.bodies.forEach((body, b) => {
@@ -134,6 +153,9 @@ const divergence = (scene: ReturnType<typeof twoRods>, seconds: number) => {
         [body.orientation.w, world.orientation[4 * b + 3]],
         [body.velocity.x, world.velocity[3 * b]],
         [body.velocity.y, world.velocity[3 * b + 1]],
+        [body.velocity.z, world.velocity[3 * b + 2]],
+        [body.angularVelocity.x, world.angularVelocity[3 * b]],
+        [body.angularVelocity.y, world.angularVelocity[3 * b + 1]],
         [body.angularVelocity.z, world.angularVelocity[3 * b + 2]],
       ];
       for (const [expected, actual] of pairs) worst = Math.max(worst, Math.abs(expected - actual));
@@ -157,28 +179,31 @@ const strikeBoth = (
   );
 };
 
+// Per frame, in m, rad, m/s and rad/s: rounding, not a different method.
+const TOLERANCE = 1e-9;
+
 describe("matches slop-cricket's ragdoll", () => {
   it("swinging limp", () => {
     const scene = twoRods();
     strikeBoth(scene, 1, [0, 0.6, 0], [3, 0, 0]);
-    assert.strictEqual(divergence(scene, 2), 0);
+    assert.isBelow(divergence(scene, 2), TOLERANCE);
   });
 
   it("driven by a muscle", () => {
     const scene = twoRods({ target: axisAngle(1, 0, 0, 0.8), muscle: { omega: 40, zeta: 1 } });
-    assert.strictEqual(divergence(scene, 1.5), 0);
+    assert.isBelow(divergence(scene, 1.5), TOLERANCE);
   });
 
   it("held by a hinge", () => {
     const scene = twoRods({ hinge: { axis: [1, 0, 0], min: -2.4, max: 0 } });
     strikeBoth(scene, 1, [0, 0.6, 0], [1, 0, 4]);
-    assert.strictEqual(divergence(scene, 1.5), 0);
+    assert.isBelow(divergence(scene, 1.5), TOLERANCE);
   });
 
   it("falling onto the ground with a cone limit", () => {
     const scene = twoRods({ cone: 1.2 }, LIMP);
     strikeBoth(scene, 0, [0, 1.4, 0], [2, 0, 0]);
-    assert.strictEqual(divergence(scene, 3), 0);
+    assert.isBelow(divergence(scene, 3), TOLERANCE);
   });
 });
 

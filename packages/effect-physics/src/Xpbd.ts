@@ -288,8 +288,8 @@ export const addSphere = (world: World, options: Omit<CapsuleOptions, "a" | "b">
 
 // ------------------------------------------------------------ kernels
 //
-// Plain arithmetic over the world's arrays, in the same order of operations
-// as the code it was ported from, so its results carry over to the bit.
+// Plain arithmetic over the world's arrays. Results match the code it was
+// ported from to within rounding, not to the bit.
 // Vectors in flight live in `world.scratch` at the slots below.
 
 const S_N = 0; // a unit direction
@@ -304,6 +304,9 @@ const S_Q1 = 24; // quaternions
 const S_Q2 = 28;
 const S_Q3 = 32;
 const S_C = 36; // a correction
+const S_K1 = 40; // each body's inverse inertia times r × n (or n), per unit λ
+const S_K2 = 43;
+const S_L = 46; // λ
 
 const isDynamic = (world: World, i: number): boolean => i >= 0 && world.mass[i] !== Infinity;
 
@@ -430,20 +433,21 @@ const inverseInertia = (
 /**
  * Generalised inverse mass of body `i` for a push along unit `n` at offset
  * `r` (both in scratch), or for a pure turn about `n` when `ro` is negative.
+ * Leaves the body's turn per unit impulse, I⁻¹ (r × n) or I⁻¹ n, at `ko`.
  */
-const weight = (world: World, i: number, ro: number, no: number): number => {
+const weight = (world: World, i: number, ro: number, no: number, ko: number): number => {
   if (!isDynamic(world, i)) return 0;
   const s = world.scratch;
   if (ro < 0) {
-    inverseInertia(world, i, s, S_U, s, no);
-    return s[no] * s[S_U] + s[no + 1] * s[S_U + 1] + s[no + 2] * s[S_U + 2];
+    inverseInertia(world, i, s, ko, s, no);
+    return s[no] * s[ko] + s[no + 1] * s[ko + 1] + s[no + 2] * s[ko + 2];
   }
   // rn = r × n
   s[S_V] = s[ro + 1] * s[no + 2] - s[ro + 2] * s[no + 1];
   s[S_V + 1] = s[ro + 2] * s[no] - s[ro] * s[no + 2];
   s[S_V + 2] = s[ro] * s[no + 1] - s[ro + 1] * s[no];
-  inverseInertia(world, i, s, S_U, s, S_V);
-  return 1 / world.mass[i] + (s[S_V] * s[S_U] + s[S_V + 1] * s[S_U + 1] + s[S_V + 2] * s[S_U + 2]);
+  inverseInertia(world, i, s, ko, s, S_V);
+  return 1 / world.mass[i] + (s[S_V] * s[ko] + s[S_V + 1] * s[ko + 1] + s[S_V + 2] * s[ko + 2]);
 };
 
 /** `r × p` (both in scratch), written at `S_W`. */
@@ -456,7 +460,7 @@ const crossInto = (s: Float64Array, ro: number, po: number): void => {
 /**
  * XPBD's update for the correction at `S_C`, with the bodies' points at
  * scratch offsets `r1` and `r2` (−1 for a rotation): its direction at `S_N`
- * and the impulse λ·n at `S_P`. False when there is nothing to correct.
+ * the impulse λ·n at `S_P`, and λ at `S_L`. False when there is nothing to correct.
  */
 const correction = (
   world: World,
@@ -473,9 +477,10 @@ const correction = (
   s[S_N] = s[S_C] * k;
   s[S_N + 1] = s[S_C + 1] * k;
   s[S_N + 2] = s[S_C + 2] * k;
-  const w = weight(world, b1, r1, S_N) + weight(world, b2, r2, S_N);
+  const w = weight(world, b1, r1, S_N, S_K1) + weight(world, b2, r2, S_N, S_K2);
   if (w <= 0) return false;
   const lambda = c / (w + compliance);
+  s[S_L] = lambda;
   s[S_P] = s[S_N] * lambda;
   s[S_P + 1] = s[S_N + 1] * lambda;
   s[S_P + 2] = s[S_N + 2] * lambda;
@@ -496,18 +501,16 @@ const applyPositional = (world: World, b1: number, b2: number, compliance: numbe
     position[3 * b1] += s[S_P] * m;
     position[3 * b1 + 1] += s[S_P + 1] * m;
     position[3 * b1 + 2] += s[S_P + 2] * m;
-    crossInto(s, S_R1, S_P);
-    inverseInertia(world, b1, s, S_T, s, S_W);
-    spin(world.orientation, 4 * b1, s[S_T], s[S_T + 1], s[S_T + 2]);
+    const l = s[S_L];
+    spin(world.orientation, 4 * b1, s[S_K1] * l, s[S_K1 + 1] * l, s[S_K1 + 2] * l);
   }
   if (isDynamic(world, b2)) {
     const m = 1 / world.mass[b2];
     position[3 * b2] -= s[S_P] * m;
     position[3 * b2 + 1] -= s[S_P + 1] * m;
     position[3 * b2 + 2] -= s[S_P + 2] * m;
-    crossInto(s, S_R2, S_P);
-    inverseInertia(world, b2, s, S_T, s, S_W);
-    spin(world.orientation, 4 * b2, -s[S_T], -s[S_T + 1], -s[S_T + 2]);
+    const l = -s[S_L];
+    spin(world.orientation, 4 * b2, s[S_K2] * l, s[S_K2 + 1] * l, s[S_K2 + 2] * l);
   }
 };
 
@@ -515,14 +518,11 @@ const applyPositional = (world: World, b1: number, b2: number, compliance: numbe
 const applyAngular = (world: World, b1: number, b2: number, compliance: number): void => {
   if (!correction(world, b1, -1, b2, -1, compliance)) return;
   const s = world.scratch;
-  if (isDynamic(world, b1)) {
-    inverseInertia(world, b1, s, S_T, s, S_P);
-    spin(world.orientation, 4 * b1, s[S_T], s[S_T + 1], s[S_T + 2]);
-  }
-  if (isDynamic(world, b2)) {
-    inverseInertia(world, b2, s, S_T, s, S_P);
-    spin(world.orientation, 4 * b2, -s[S_T], -s[S_T + 1], -s[S_T + 2]);
-  }
+  const l = s[S_L];
+  if (isDynamic(world, b1))
+    spin(world.orientation, 4 * b1, s[S_K1] * l, s[S_K1 + 1] * l, s[S_K1 + 2] * l);
+  if (isDynamic(world, b2))
+    spin(world.orientation, 4 * b2, -s[S_K2] * l, -s[S_K2 + 1] * l, -s[S_K2 + 2] * l);
 };
 
 /** How far a drive closes its error in one substep `h`: a spring of natural frequency ω, implicitly. */
@@ -586,7 +586,7 @@ const solveMuscle = (world: World, joint: Joint, h: number): void => {
   s[S_N] = s[S_C] * k;
   s[S_N + 1] = s[S_C + 1] * k;
   s[S_N + 2] = s[S_C + 2] * k;
-  const w = weight(world, p, -1, S_N) + weight(world, c, -1, S_N);
+  const w = weight(world, p, -1, S_N, S_U) + weight(world, c, -1, S_N, S_U);
   s[S_C] = -s[S_C];
   s[S_C + 1] = -s[S_C + 1];
   s[S_C + 2] = -s[S_C + 2];
@@ -817,56 +817,57 @@ const roll = (
   r[o + 6] = nz;
 };
 
-/** Body `b`'s angular velocity changed by its inverse inertia times `sign` · the impulse at `S_P`. */
-const turnBy = (world: World, b: number, sign: number): void => {
-  if (!isDynamic(world, b)) return;
-  const s = world.scratch;
-  const w = world.angularVelocity;
-  inverseInertia(world, b, s, S_T, s, S_P);
-  w[3 * b] += sign * s[S_T];
-  w[3 * b + 1] += sign * s[S_T + 1];
-  w[3 * b + 2] += sign * s[S_T + 2];
-};
-
 /**
  * Rolling resistance: at each contact the last pass found, takes up to
  * `rollingFriction · depth / (radius · h)` off the two bodies' relative turn
  * rate about axes in the contact plane.
  */
 const resistRolling = (world: World, h: number): void => {
-  const { rolls: r, scratch: s, angularVelocity: w } = world;
+  const { rolls: r, scratch: s } = world;
   for (let o = 0; o < 7 * world.rollCount; o += 7) {
     const b1 = r[o];
     const b2 = r[o + 1];
-    const nx = r[o + 4];
-    const ny = r[o + 5];
-    const nz = r[o + 6];
-    let dx = w[3 * b1];
-    let dy = w[3 * b1 + 1];
-    let dz = w[3 * b1 + 2];
-    if (b2 >= 0) {
-      dx -= w[3 * b2];
-      dy -= w[3 * b2 + 1];
-      dz -= w[3 * b2 + 2];
-    }
-    const dn = nx * dx + ny * dy + nz * dz;
-    const tx = dx - nx * dn;
-    const ty = dy - ny * dn;
-    const tz = dz - nz * dn;
-    const rate = hypot3(tx, ty, tz);
+    const rate = rollingRate(world, o);
     if (rate < 1e-12) continue;
-    s[S_N] = tx / rate;
-    s[S_N + 1] = ty / rate;
-    s[S_N + 2] = tz / rate;
-    const weights = weight(world, b1, -1, S_N) + weight(world, b2, -1, S_N);
+    s[S_N] = s[S_C] / rate;
+    s[S_N + 1] = s[S_C + 1] / rate;
+    s[S_N + 2] = s[S_C + 2] / rate;
+    const weights = weight(world, b1, -1, S_N, S_K1) + weight(world, b2, -1, S_N, S_K2);
     if (weights <= 0) continue;
     const cut = Math.min(rate, (world.rollingFriction * r[o + 2]) / (r[o + 3] * h)) / weights;
-    s[S_P] = s[S_N] * cut;
-    s[S_P + 1] = s[S_N + 1] * cut;
-    s[S_P + 2] = s[S_N + 2] * cut;
-    turnBy(world, b1, -1);
-    if (b2 >= 0) turnBy(world, b2, 1);
+    addTurn(world, b1, S_K1, -cut);
+    addTurn(world, b2, S_K2, cut);
   }
+};
+
+/** The two bodies' relative turn rate in the plane of the contact noted at `rolls[o]`, at `S_C`; returns its size. */
+const rollingRate = (world: World, o: number): number => {
+  const { rolls: r, scratch: s, angularVelocity: w } = world;
+  const b1 = r[o];
+  const b2 = r[o + 1];
+  const nx = r[o + 4];
+  const ny = r[o + 5];
+  const nz = r[o + 6];
+  const k = b2 >= 0 ? 1 : 0;
+  const j = 3 * Math.max(b2, 0);
+  const dx = w[3 * b1] - k * w[j];
+  const dy = w[3 * b1 + 1] - k * w[j + 1];
+  const dz = w[3 * b1 + 2] - k * w[j + 2];
+  const dn = nx * dx + ny * dy + nz * dz;
+  s[S_C] = dx - nx * dn;
+  s[S_C + 1] = dy - ny * dn;
+  s[S_C + 2] = dz - nz * dn;
+  return hypot3(s[S_C], s[S_C + 1], s[S_C + 2]);
+};
+
+/** Body `b`'s angular velocity plus `k` times the vector at scratch `ko`, if it moves. */
+const addTurn = (world: World, b: number, ko: number, k: number): void => {
+  if (!isDynamic(world, b)) return;
+  const s = world.scratch;
+  const w = world.angularVelocity;
+  w[3 * b] += s[ko] * k;
+  w[3 * b + 1] += s[ko + 1] * k;
+  w[3 * b + 2] += s[ko + 2] * k;
 };
 
 /** Body `b`'s capsule in world space, into `out`. */
@@ -1028,7 +1029,7 @@ const dampJoint = (world: World, joint: Joint, h: number): void => {
   s[S_N] = s[S_C] * k;
   s[S_N + 1] = s[S_C + 1] * k;
   s[S_N + 2] = s[S_C + 2] * k;
-  const weights = weight(world, p, -1, S_N) + weight(world, c, -1, S_N);
+  const weights = weight(world, p, -1, S_N, S_U) + weight(world, c, -1, S_N, S_U);
   // Damping torque 2ζω·load, taken implicitly over the substep.
   const load = muscle.load ?? 1 / weights;
   const ch = 2 * muscle.zeta * muscle.omega * load * h;
