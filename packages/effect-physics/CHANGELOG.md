@@ -1,5 +1,11 @@
 # @thomasfosterau/effect-physics
 
+## 0.2.1
+
+### Patch Changes
+
+- [#22](https://github.com/thomasfosterau/effect-physics/pull/22) [`7f35871`](https://github.com/thomasfosterau/effect-physics/commit/7f3587120a123f33e460869b725f53cada2cdf90) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - `Narrowphase.capsuleBox` finds the core's closest point to the box exactly, piece by piece between the box's face and centre crossings, rather than by a 48-step golden-section search: two to three times as fast, with depths that agree to rounding.
+
 ## 0.2.0
 
 ### Minor Changes
