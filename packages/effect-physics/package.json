@@ -151,7 +151,7 @@
   "scripts": {
     "build": "vp pack",
     "test": "vp test",
-    "bench": "for file in tests/*.bench.ts; do node \"$file\"; done"
+    "bench": "vp test bench --experimental.viteModuleRunner=false"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

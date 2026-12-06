@@ -62,4 +62,4 @@ const flight = Ode.rk45(state, ball, 0, 10, { rtol: 1e-8, onStep: (_t, y) => y[1
 
 `Xpbd` steps a `World` of capsule and sphere bodies held as columns, joined by muscle-driven joints (with hinge and cone limits), driven towards poses, tied by distance constraints, and resting on a ground plane. Bodies collide with each other when `collisions` is on, through `Broadphase` and `Narrowphase`. For stacks, set `contactIterations` to 2 or more and `rollingFriction` to about 0.05; resting bodies can still creep slowly along their length, as friction is applied once per pass.
 
-Benchmarks: `vp run bench` in this package (`node tests/<name>.bench.ts` for one).
+Benchmarks: `vp run bench` in this package (`vp test bench --experimental.viteModuleRunner=false tests/bench/<name>.bench.ts` for one). On a pull request, CI compares them with `trunk`.
