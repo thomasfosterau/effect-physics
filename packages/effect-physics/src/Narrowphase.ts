@@ -6,6 +6,7 @@
  * whether the shapes touch; on a miss `out` is left untouched.
  */
 import { alloc, type Floats, type Precision, type ReadonlyFloats } from "./Floats.ts";
+import { hypot3 } from "./internal/hypot.ts";
 
 /** Seven numbers: the end centres `a` at 0–2 and `b` at 3–5, and the radius at 6. */
 export type Capsule = Floats;
@@ -192,7 +193,7 @@ const spheres = (
   const dx = ax - bx;
   const dy = ay - by;
   const dz = az - bz;
-  const distance = Math.hypot(dx, dy, dz);
+  const distance = hypot3(dx, dy, dz);
   const depth = ra + rb - distance;
   if (depth < 0) return false;
   let nx = 0;
@@ -369,7 +370,7 @@ const boxDistance = (box: ReadonlyFloats, px: number, py: number, pz: number): n
   const qx = Math.abs(px - cx) - (box[3] - box[0]) / 2;
   const qy = Math.abs(py - cy) - (box[4] - box[1]) / 2;
   const qz = Math.abs(pz - cz) - (box[5] - box[2]) / 2;
-  const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0));
+  const outside = hypot3(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0));
   return outside + Math.min(Math.max(qx, qy, qz), 0);
 };
 
@@ -388,7 +389,7 @@ const pointBox = (
   const dx = px - qx;
   const dy = py - qy;
   const dz = pz - qz;
-  const distance = Math.hypot(dx, dy, dz);
+  const distance = hypot3(dx, dy, dz);
   if (distance > 0) {
     const depth = r - distance;
     if (depth < 0) return false;
@@ -528,7 +529,7 @@ export const boxPlane = (out: Contact, box: ReadonlyFloats, plane: ReadonlyFloat
 export const capsuleDistance = (capsule: ReadonlyFloats, p: ReadonlyFloats): number => {
   const t = segmentParameter(capsule, 0, capsule, 3, p[0], p[1], p[2]);
   return (
-    Math.hypot(
+    hypot3(
       p[0] - (capsule[0] + (capsule[3] - capsule[0]) * t),
       p[1] - (capsule[1] + (capsule[4] - capsule[1]) * t),
       p[2] - (capsule[2] + (capsule[5] - capsule[2]) * t),

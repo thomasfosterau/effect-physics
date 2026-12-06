@@ -1,0 +1,30 @@
+{
+  "rustc": 18169182855791486453,
+  "features": "[\"alloc\", \"convert-glam033\", \"glam033\", \"macros\", \"matrixmultiply\", \"nalgebra-macros\", \"std\"]",
+  "declared_features": "[\"alga\", \"alloc\", \"arbitrary\", \"bytemuck\", \"compare\", \"convert-bytemuck\", \"convert-glam030\", \"convert-glam031\", \"convert-glam032\", \"convert-glam033\", \"convert-mint\", \"debug\", \"default\", \"defmt\", \"encase\", \"glam030\", \"glam031\", \"glam032\", \"glam033\", \"io\", \"libm\", \"libm-force\", \"macros\", \"matrixcompare-core\", \"matrixmultiply\", \"mint\", \"nalgebra-macros\", \"pest\", \"pest_derive\", \"proptest\", \"proptest-support\", \"quickcheck\", \"rand\", \"rand-no-std\", \"rand-package\", \"rand_distr\", \"rayon\", \"rkyv\", \"rkyv-safe-deser\", \"rkyv-serialize\", \"rkyv-serialize-no-std\", \"serde\", \"serde-serialize\", \"serde-serialize-no-std\", \"slow-tests\", \"sparse\", \"std\"]",
+  "target": 16439347357707696387,
+  "profile": 1783587453833569552,
+  "path": 13697581912352765615,
+  "deps": [
+    [2819946551904607991, "num_rational", false, 6335134561214620869],
+    [3898968403338799906, "matrixmultiply", false, 13387195128372244011],
+    [4165019122099779446, "glam033", false, 9662331689470539059],
+    [5157631553186200874, "num_traits", false, 13422761905192718783],
+    [6918147871599447195, "typenum", false, 5310473747776285017],
+    [9727178506249102916, "nalgebra_macros", false, 14315558345454668168],
+    [10410849794426201477, "simba", false, 744338271454490811],
+    [12319020793864570031, "num_complex", false, 10232024003789915354],
+    [15677050387741058262, "approx", false, 14258719866348429208]
+  ],
+  "local": [
+    {
+      "CheckDepInfo": {
+        "dep_info": "release/.fingerprint/nalgebra-cb4dc9dfe12d38aa/dep-lib-nalgebra",
+        "checksum": false
+      }
+    }
+  ],
+  "rustflags": [],
+  "config": 9396254390672932401,
+  "compile_kind": 0
+}

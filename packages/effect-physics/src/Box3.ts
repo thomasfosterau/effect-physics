@@ -14,6 +14,7 @@ import {
 import { clamp } from "./MathUtils.ts";
 import * as Vector3 from "./Vector3.ts";
 import type { ReadonlyVector3Columns } from "./Vector3Columns.ts";
+import { hypot3 } from "./internal/hypot.ts";
 
 /** Six numbers: the minimum corner at 0–2, the maximum at 3–5. */
 export type Box3 = Floats;
@@ -273,7 +274,7 @@ export const getBoundingSphere = (out: Floats, box: ReadonlyFloats): Floats => {
   out[0] = (box[0] + box[3]) / 2;
   out[1] = (box[1] + box[4]) / 2;
   out[2] = (box[2] + box[5]) / 2;
-  out[3] = Math.hypot(sx, sy, sz) / 2;
+  out[3] = hypot3(sx, sy, sz) / 2;
   return out;
 };
 

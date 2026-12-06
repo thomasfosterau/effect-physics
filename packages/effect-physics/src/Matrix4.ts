@@ -12,6 +12,7 @@ import {
   type ReadonlyFloats,
 } from "./Floats.ts";
 import * as Quaternion from "./Quaternion.ts";
+import { hypot3 } from "./internal/hypot.ts";
 
 /** Sixteen numbers, column by column. */
 export type Matrix4 = Floats;
@@ -149,9 +150,9 @@ export const makeBasis = (
 
 /** The rotation part of `m`, with its scale divided out and no translation. */
 export const extractRotation = (out: Matrix4, m: ReadonlyFloats): Matrix4 => {
-  const sx = 1 / Math.hypot(m[0], m[1], m[2]);
-  const sy = 1 / Math.hypot(m[4], m[5], m[6]);
-  const sz = 1 / Math.hypot(m[8], m[9], m[10]);
+  const sx = 1 / hypot3(m[0], m[1], m[2]);
+  const sy = 1 / hypot3(m[4], m[5], m[6]);
+  const sz = 1 / hypot3(m[8], m[9], m[10]);
   return set(
     out,
     m[0] * sx,
@@ -335,7 +336,7 @@ export const lookAt = (
     zy = eye[1] - target[1],
     zz = eye[2] - target[2];
   if (zx * zx + zy * zy + zz * zz === 0) zz = 1;
-  let l = Math.hypot(zx, zy, zz);
+  let l = hypot3(zx, zy, zz);
   zx /= l;
   zy /= l;
   zz /= l;
@@ -346,7 +347,7 @@ export const lookAt = (
     // `up` is parallel to the view direction: nudge the view.
     if (Math.abs(uz) === 1) zx += 0.0001;
     else zz += 0.0001;
-    l = Math.hypot(zx, zy, zz);
+    l = hypot3(zx, zy, zz);
     zx /= l;
     zy /= l;
     zz /= l;
@@ -354,7 +355,7 @@ export const lookAt = (
     xy = uz * zx - ux * zz;
     xz = ux * zy - uy * zx;
   }
-  l = Math.hypot(xx, xy, xz);
+  l = hypot3(xx, xy, xz);
   xx /= l;
   xy /= l;
   xz /= l;
@@ -796,9 +797,9 @@ export const decompose = (
   quaternion: Floats,
   scale: Floats,
 ): void => {
-  let sx = Math.hypot(m[0], m[1], m[2]);
-  const sy = Math.hypot(m[4], m[5], m[6]);
-  const sz = Math.hypot(m[8], m[9], m[10]);
+  let sx = hypot3(m[0], m[1], m[2]);
+  const sy = hypot3(m[4], m[5], m[6]);
+  const sz = hypot3(m[8], m[9], m[10]);
   if (determinant(m) < 0) sx = -sx;
   position[0] = m[12];
   position[1] = m[13];

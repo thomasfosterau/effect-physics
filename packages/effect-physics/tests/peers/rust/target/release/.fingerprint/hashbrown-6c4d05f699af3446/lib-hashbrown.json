@@ -1,0 +1,20 @@
+{
+  "rustc": 18169182855791486453,
+  "features": "[\"default-hasher\"]",
+  "declared_features": "[\"alloc\", \"allocator-api2\", \"core\", \"default\", \"default-hasher\", \"equivalent\", \"inline-more\", \"nightly\", \"raw-entry\", \"rayon\", \"rustc-dep-of-std\", \"rustc-internal-api\", \"serde\"]",
+  "target": 7848994504142944354,
+  "profile": 100745338626961724,
+  "path": 7812805760951269900,
+  "deps": [[2981812677314478936, "foldhash", false, 14229530577951617980]],
+  "local": [
+    {
+      "CheckDepInfo": {
+        "dep_info": "release/.fingerprint/hashbrown-6c4d05f699af3446/dep-lib-hashbrown",
+        "checksum": false
+      }
+    }
+  ],
+  "rustflags": [],
+  "config": 9396254390672932401,
+  "compile_kind": 0
+}

@@ -1,0 +1,5 @@
+Unit<Matrix<T, R, C, <DefaultAllocator as rapier3d_f64::nalgebra::allocator::Allocator<R, C>>::Buffer<T>>>
+From<[Unit<Matrix<<T as SimdValue>::Element, R, C, <DefaultAllocator as rapier3d_f64::nalgebra::allocator::Allocator<R, C>>::Buffer<<T as SimdValue>::Element>>>; 16]>
+From<[Unit<Matrix<<T as SimdValue>::Element, R, C, <DefaultAllocator as rapier3d_f64::nalgebra::allocator::Allocator<R, C>>::Buffer<<T as SimdValue>::Element>>>; 2]>
+From<[Unit<Matrix<<T as SimdValue>::Element, R, C, <DefaultAllocator as rapier3d_f64::nalgebra::allocator::Allocator<R, C>>::Buffer<<T as SimdValue>::Element>>>; 4]>
+From<[Unit<Matrix<<T as SimdValue>::Element, R, C, <DefaultAllocator as rapier3d_f64::nalgebra::allocator::Allocator<R, C>>::Buffer<<T as SimdValue>::Element>>>; 8]>

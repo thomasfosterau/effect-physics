@@ -16,6 +16,7 @@ import * as Broadphase from "./Broadphase.ts";
 import type { Floats, ReadonlyFloats } from "./Floats.ts";
 import * as Narrowphase from "./Narrowphase.ts";
 import type { Vector3Columns } from "./Vector3Columns.ts";
+import { hypot3, hypot4 } from "./internal/hypot.ts";
 
 /**
  * A drive towards a target: a spring of natural frequency `omega` (rad/s; 0
@@ -242,7 +243,7 @@ export const addCapsule = (world: World, options: CapsuleOptions): number => {
   const ax = b[0] - a[0];
   const ay = b[1] - a[1];
   const az = b[2] - a[2];
-  const axisLength = Math.hypot(ax, ay, az);
+  const axisLength = hypot3(ax, ay, az);
   const l = axisLength + r;
   const along = 0.5 * mass * r * r;
   const across = (mass * (3 * r * r + l * l)) / 12;
@@ -339,7 +340,7 @@ const spin = (q: Floats, o: number, rx: number, ry: number, rz: number): void =>
   const y = qy + 0.5 * (-rx * qz + ry * qw + rz * qx);
   const z = qz + 0.5 * (rx * qy - ry * qx + rz * qw);
   const w = qw + 0.5 * (-rx * qx - ry * qy - rz * qz);
-  const l = Math.hypot(x, y, z, w) || 1;
+  const l = hypot4(x, y, z, w) || 1;
   q[o] = x / l;
   q[o + 1] = y / l;
   q[o + 2] = z / l;
@@ -375,7 +376,7 @@ const rotationVector = (out: Floats, o: number, q: ReadonlyFloats, qo: number): 
   const x = q[qo];
   const y = q[qo + 1];
   const z = q[qo + 2];
-  const sin = Math.hypot(x, y, z);
+  const sin = hypot3(x, y, z);
   if (sin < 1e-9) {
     out[o] = 2 * s * x;
     out[o + 1] = 2 * s * y;
@@ -458,7 +459,7 @@ const correction = (
   compliance: number,
 ): boolean => {
   const s = world.scratch;
-  const c = Math.hypot(s[S_C], s[S_C + 1], s[S_C + 2]);
+  const c = hypot3(s[S_C], s[S_C + 1], s[S_C + 2]);
   if (c < 1e-9) return false;
   const k = 1 / c;
   s[S_N] = s[S_C] * k;
@@ -571,7 +572,7 @@ const solveMuscle = (world: World, joint: Joint, h: number): void => {
     q[4 * c + 3],
   );
   rotationVector(s, S_C, s, S_Q3);
-  const e = Math.hypot(s[S_C], s[S_C + 1], s[S_C + 2]);
+  const e = hypot3(s[S_C], s[S_C + 1], s[S_C + 2]);
   if (e <= 1e-9) return;
   const k = 1 / e;
   s[S_N] = s[S_C] * k;
@@ -619,7 +620,7 @@ const solveCone = (world: World, joint: Joint, cone: number): void => {
   const s = world.scratch;
   relative(world, p, c);
   rotationVector(s, S_R1, s, S_Q2);
-  const angle = Math.hypot(s[S_R1], s[S_R1 + 1], s[S_R1 + 2]);
+  const angle = hypot3(s[S_R1], s[S_R1 + 1], s[S_R1 + 2]);
   if (angle <= cone) return;
   rotateBy(s, S_C, world.orientation, p, s, S_R1);
   const k = (angle - cone) / angle;
@@ -675,7 +676,7 @@ const solveJoint = (world: World, joint: Joint, h: number): void => {
 const solveDistance = (world: World, d: Distance, h: number): void => {
   anchors(world, d.a, d.pointA, d.b, d.pointB);
   const s = world.scratch;
-  const gap = Math.hypot(s[S_C], s[S_C + 1], s[S_C + 2]);
+  const gap = hypot3(s[S_C], s[S_C + 1], s[S_C + 2]);
   if (gap < 1e-12) return;
   const k = (gap - d.length) / gap;
   s[S_C] *= k;
@@ -769,7 +770,7 @@ const slide = (
   const tx = dx - nx * dn;
   const ty = dy - ny * dn;
   const tz = dz - nz * dn;
-  const length = Math.hypot(tx, ty, tz);
+  const length = hypot3(tx, ty, tz);
   if (length < 1e-9) return;
   const k = -Math.min(1, (world.friction * depth) / length);
   s[S_C] = tx * k;
@@ -829,7 +830,7 @@ const roll = (
   const tx = dx - nx * dn;
   const ty = dy - ny * dn;
   const tz = dz - nz * dn;
-  const angle = Math.hypot(tx, ty, tz);
+  const angle = hypot3(tx, ty, tz);
   if (angle < 1e-12) return;
   const k = -Math.min(1, (world.rollingFriction * depth) / (radius * angle));
   s[S_C] = tx * k;
@@ -991,7 +992,7 @@ const dampJoint = (world: World, joint: Joint, h: number): void => {
   s[S_C] = w[3 * c] - w[3 * p];
   s[S_C + 1] = w[3 * c + 1] - w[3 * p + 1];
   s[S_C + 2] = w[3 * c + 2] - w[3 * p + 2];
-  const n = Math.hypot(s[S_C], s[S_C + 1], s[S_C + 2]);
+  const n = hypot3(s[S_C], s[S_C + 1], s[S_C + 2]);
   if (n < 1e-9) return;
   const k = 1 / n;
   s[S_N] = s[S_C] * k;
