@@ -131,11 +131,17 @@ export const value3 = (noise: Noise, x: number, y: number, z: number): number =>
 };
 
 /** Dot product of the position with one of Perlin's twelve edge gradients, chosen by `hash`. */
+// The sign `grad` gives `u` and `v` for each hash, as ±1. Multiplying by it
+// negates exactly as `-u` does (−0 included), without a branch on random
+// bits that the CPU mispredicts half the time.
+const SIGN_U = Float64Array.from({ length: 16 }, (_, h) => ((h & 1) === 0 ? 1 : -1));
+const SIGN_V = Float64Array.from({ length: 16 }, (_, h) => ((h & 2) === 0 ? 1 : -1));
+
 const grad = (hash: number, x: number, y: number, z: number): number => {
   const h = hash & 15;
   const u = h < 8 ? x : y;
   const v = h < 4 ? y : h === 12 || h === 14 ? x : z;
-  return ((h & 1) === 0 ? u : -u) + ((h & 2) === 0 ? v : -v);
+  return u * SIGN_U[h] + v * SIGN_V[h];
 };
 
 /**

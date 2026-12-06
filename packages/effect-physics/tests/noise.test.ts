@@ -41,6 +41,13 @@ describe("parity with three.js", () => {
       assert.strictEqual(Noise.perlin3(Noise.improved, x, y, z), three.noise(x, y, z));
       assert.strictEqual(Noise.perlin2(Noise.improved, x, y), three.noise(x, y, 0));
     }
+    // perlin3 down to the sign of zero, on and between lattice points and planes.
+    for (let i = -8; i <= 8; i++)
+      for (let j = -8; j <= 8; j++)
+        for (const z of [-1, -0.5, 0, 0.25, 3])
+          assert.isTrue(
+            Object.is(Noise.perlin3(Noise.improved, i / 2, j / 2, z), three.noise(i / 2, j / 2, z)),
+          );
   });
 
   it("simplex2 and simplex3 over the same table are SimplexNoise", () => {
