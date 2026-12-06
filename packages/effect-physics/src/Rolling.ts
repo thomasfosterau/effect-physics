@@ -252,6 +252,15 @@ export const step = (
   return Phase.Rolling;
 };
 
+/** Seconds a ball rolling at `speed` on flat ground takes to stop (closed form), with gravity `g`. */
+export const rollingTime = (surface: Surface, speed: number, g = 9.81): number => {
+  const a = surface.rolling * g;
+  const b = surface.drag;
+  if (speed <= 0) return 0;
+  if (a <= 0) return Number.POSITIVE_INFINITY;
+  return b > 0 ? Math.log(1 + (b * speed) / a) / b : speed / a;
+};
+
 /**
  * How far a ball rolling at `speed` on flat ground goes before it stops,
  * under rolling resistance and drag (closed form), with gravity `g`.
@@ -260,17 +269,7 @@ export const rollingDistance = (surface: Surface, speed: number, g = 9.81): numb
   const a = surface.rolling * g;
   const b = surface.drag;
   if (speed <= 0) return 0;
-  if (b <= 0) return a > 0 ? (speed * speed) / (2 * a) : Number.POSITIVE_INFINITY;
-  if (a <= 0) return speed / b;
-  return speed / b - (a / (b * b)) * Math.log(1 + (b * speed) / a);
-};
-
-/** Seconds a ball rolling at `speed` on flat ground takes to stop (closed form). */
-export const rollingTime = (surface: Surface, speed: number, g = 9.81): number => {
-  const a = surface.rolling * g;
-  const b = surface.drag;
-  if (speed <= 0) return 0;
-  if (b <= 0) return a > 0 ? speed / a : Number.POSITIVE_INFINITY;
-  if (a <= 0) return Number.POSITIVE_INFINITY;
-  return Math.log(1 + (b * speed) / a) / b;
+  // v̇ = −a − b·v, so v₀ = a·t + b·x at the stop.
+  if (b > 0) return a > 0 ? (speed - a * rollingTime(surface, speed, g)) / b : speed / b;
+  return a > 0 ? (speed * speed) / (2 * a) : Number.POSITIVE_INFINITY;
 };
