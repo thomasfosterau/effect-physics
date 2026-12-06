@@ -16,7 +16,7 @@ import * as Broadphase from "./Broadphase.ts";
 import type { Floats, ReadonlyFloats } from "./Floats.ts";
 import * as Narrowphase from "./Narrowphase.ts";
 import type { Vector3Columns } from "./Vector3Columns.ts";
-import { hypot3, hypot4 } from "./internal/hypot.ts";
+import { hypot3 } from "./internal/hypot.ts";
 
 /**
  * A drive towards a target: a spring of natural frequency `omega` (rad/s; 0
@@ -351,11 +351,13 @@ const spin = (q: Floats, o: number, rx: number, ry: number, rz: number): void =>
   const y = qy + 0.5 * (-rx * qz + ry * qw + rz * qx);
   const z = qz + 0.5 * (rx * qy - ry * qx + rz * qw);
   const w = qw + 0.5 * (-rx * qx - ry * qy - rz * qz);
-  const l = hypot4(x, y, z, w) || 1;
-  q[o] = x / l;
-  q[o + 1] = y / l;
-  q[o + 2] = z / l;
-  q[o + 3] = w / l;
+  // Near unit length, so the squares can neither overflow nor underflow.
+  const l = Math.sqrt(x * x + y * y + z * z + w * w);
+  const k = l > 0 ? 1 / l : 1;
+  q[o] = x * k;
+  q[o + 1] = y * k;
+  q[o + 2] = z * k;
+  q[o + 3] = w * k;
 };
 
 /** `a ⊗ b`, written at `out[o]`. */
