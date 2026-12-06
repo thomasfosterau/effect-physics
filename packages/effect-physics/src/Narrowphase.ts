@@ -439,12 +439,152 @@ const pointInBox = (
 export const sphereBox = (out: Contact, sphere: ReadonlyFloats, box: ReadonlyFloats): boolean =>
   pointBox(out, sphere[0], sphere[1], sphere[2], sphere[3], box);
 
-const GOLDEN = (Math.sqrt(5) - 1) / 2;
+const BREAKS = new Float64Array(11);
+
+/**
+ * Where along the segment from `(ax, ay, az)` by `(dx, dy, dz)` the box's
+ * signed distance is least. It is convex along a line, and on each piece
+ * between the parameters where a coordinate crosses a face or the centre,
+ * it is either the root of a quadratic or a maximum of lines; so the least
+ * lies on one of the two pieces beside the best breakpoint.
+ */
+const closestOnSegment = (
+  box: ReadonlyFloats,
+  ax: number,
+  ay: number,
+  az: number,
+  dx: number,
+  dy: number,
+  dz: number,
+): number => {
+  const n = breakpoints(box, ax, ay, az, dx, dy, dz);
+  let k = 0;
+  let least = Infinity;
+  for (let i = 0; i < n; i++) {
+    const t = BREAKS[i];
+    const f = boxDistance(box, ax + dx * t, ay + dy * t, az + dz * t);
+    if (f < least) {
+      least = f;
+      k = i;
+    }
+  }
+  let best = BREAKS[k];
+  for (let i = Math.max(k - 1, 0); i < Math.min(k + 1, n - 1); i++) {
+    const t = pieceMinimum(box, ax, ay, az, dx, dy, dz, BREAKS[i], BREAKS[i + 1]);
+    const f = boxDistance(box, ax + dx * t, ay + dy * t, az + dz * t);
+    if (f < least) {
+      least = f;
+      best = t;
+    }
+  }
+  return best;
+};
+
+/** 0, 1, and the parameters between where a coordinate meets a face or the centre, sorted into `BREAKS`; returns how many. */
+const breakpoints = (
+  box: ReadonlyFloats,
+  ax: number,
+  ay: number,
+  az: number,
+  dx: number,
+  dy: number,
+  dz: number,
+): number => {
+  BREAKS[0] = 0;
+  let n = 1;
+  for (let c = 0; c < 3; c++) {
+    const a = c === 0 ? ax : c === 1 ? ay : az;
+    const d = c === 0 ? dx : c === 1 ? dy : dz;
+    if (d === 0) continue;
+    n = crossing(n, (box[c] - a) / d);
+    n = crossing(n, ((box[c] + box[c + 3]) / 2 - a) / d);
+    n = crossing(n, (box[c + 3] - a) / d);
+  }
+  return insert(n, 1);
+};
+
+const crossing = (n: number, t: number): number => (t > 0 && t < 1 ? insert(n, t) : n);
+
+const insert = (n: number, t: number): number => {
+  let i = n;
+  while (i > 0 && BREAKS[i - 1] > t) {
+    BREAKS[i] = BREAKS[i - 1];
+    i--;
+  }
+  BREAKS[i] = t;
+  return n + 1;
+};
+
+const LINES = new Float64Array(6);
+
+/**
+ * The least of the box's signed distance for `t` in `[u, v]`, a piece on
+ * which each coordinate's excess over the box's half-size, `α + β t`, keeps
+ * its form. Outside, the distance is the root of the active excesses'
+ * squares, least at one parameter; inside, it is the greatest excess, least
+ * where two lines cross or at an end.
+ */
+const pieceMinimum = (
+  box: ReadonlyFloats,
+  ax: number,
+  ay: number,
+  az: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  u: number,
+  v: number,
+): number => {
+  const m = (u + v) / 2;
+  excessLine(box, 0, ax, dx, m);
+  excessLine(box, 1, ay, dy, m);
+  excessLine(box, 2, az, dz, m);
+  let outside = false;
+  let ab = 0;
+  let bb = 0;
+  for (let c = 0; c < 3; c++) {
+    const alpha = LINES[2 * c];
+    const beta = LINES[2 * c + 1];
+    if (alpha + beta * m <= 0) continue;
+    outside = true;
+    ab += alpha * beta;
+    bb += beta * beta;
+  }
+  if (!outside) return deepestCrossing(u, v);
+  return bb > 0 ? Math.min(v, Math.max(u, -ab / bb)) : m;
+};
+
+/** Coordinate `c`'s excess over the box's half-size, `|a + d t − centre| − half`, as the line it is near `m`, into `LINES`. */
+const excessLine = (box: ReadonlyFloats, c: number, a: number, d: number, m: number): void => {
+  const centre = (box[c] + box[c + 3]) / 2;
+  const sign = a + d * m >= centre ? 1 : -1;
+  LINES[2 * c] = sign * (a - centre) - (box[c + 3] - box[c]) / 2;
+  LINES[2 * c + 1] = sign * d;
+};
+
+/** Inside, where two of the three excess lines in `LINES` cross within `(u, v)` at the lowest maximum; or `u`. */
+const deepestCrossing = (u: number, v: number): number => {
+  let best = u;
+  let least = maxLine(u);
+  for (let i = 0; i < 3; i++)
+    for (let j = i + 1; j < 3; j++) {
+      const db = LINES[2 * i + 1] - LINES[2 * j + 1];
+      if (db === 0) continue;
+      const t = (LINES[2 * j] - LINES[2 * i]) / db;
+      if (t > u && t < v && maxLine(t) < least) {
+        least = maxLine(t);
+        best = t;
+      }
+    }
+  return maxLine(v) < least ? v : best;
+};
+
+const maxLine = (t: number): number =>
+  Math.max(LINES[0] + LINES[1] * t, LINES[2] + LINES[3] * t, LINES[4] + LINES[5] * t);
 
 /**
  * Capsule against axis-aligned box: the core segment's point of least
- * signed distance to the box (a convex function along the segment, found by
- * golden-section search), then that point as a sphere.
+ * signed distance to the box, found exactly, then that point as a sphere.
  */
 export const capsuleBox = (out: Contact, capsule: ReadonlyFloats, box: ReadonlyFloats): boolean => {
   const ax = capsule[0];
@@ -453,37 +593,7 @@ export const capsuleBox = (out: Contact, capsule: ReadonlyFloats, box: ReadonlyF
   const dx = capsule[3] - ax;
   const dy = capsule[4] - ay;
   const dz = capsule[5] - az;
-  let lo = 0;
-  let hi = 1;
-  let t1 = hi - GOLDEN;
-  let t2 = lo + GOLDEN;
-  let f1 = boxDistance(box, ax + dx * t1, ay + dy * t1, az + dz * t1);
-  let f2 = boxDistance(box, ax + dx * t2, ay + dy * t2, az + dz * t2);
-  for (let i = 0; i < 48; i++) {
-    if (f1 <= f2) {
-      hi = t2;
-      t2 = t1;
-      f2 = f1;
-      t1 = hi - GOLDEN * (hi - lo);
-      f1 = boxDistance(box, ax + dx * t1, ay + dy * t1, az + dz * t1);
-    } else {
-      lo = t1;
-      t1 = t2;
-      f1 = f2;
-      t2 = lo + GOLDEN * (hi - lo);
-      f2 = boxDistance(box, ax + dx * t2, ay + dy * t2, az + dz * t2);
-    }
-  }
-  // The ends themselves, which the open search interval never samples.
-  let t = (lo + hi) / 2;
-  let best = boxDistance(box, ax + dx * t, ay + dy * t, az + dz * t);
-  const atA = boxDistance(box, ax, ay, az);
-  const atB = boxDistance(box, ax + dx, ay + dy, az + dz);
-  if (atA < best) {
-    best = atA;
-    t = 0;
-  }
-  if (atB < best) t = 1;
+  const t = closestOnSegment(box, ax, ay, az, dx, dy, dz);
   return pointBox(out, ax + dx * t, ay + dy * t, az + dz * t, capsule[6], box);
 };
 
