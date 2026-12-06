@@ -191,7 +191,7 @@ export const make = (options: Options = {}): World => {
     rolls: new Float64Array(7 * 16),
     rollCount: 0,
     lastPass: false,
-    scratch: new Float64Array(64),
+    scratch: new Float64Array(72),
     contact: new Float64Array(7),
     contact2: new Float64Array(7),
     capsuleA: new Float64Array(7),
@@ -307,6 +307,10 @@ const S_C = 36; // a correction
 const S_K1 = 40; // each body's inverse inertia times r × n (or n), per unit λ
 const S_K2 = 43;
 const S_L = 46; // λ
+// Per body of a contact pair: its axis, the lever to the axis point under the
+// contact, that point's slide this substep, and the contact's height above it.
+const S_A = 49;
+const S_B = 59;
 
 const isDynamic = (world: World, i: number): boolean => i >= 0 && world.mass[i] !== Infinity;
 
@@ -993,26 +997,148 @@ const solveContact = (
     s[S_R2 + c] = contact[4 + c] - x[3 * b + c];
   }
   applyPositional(world, a, b, 0);
-  // Static friction against the two contact points' relative slide.
-  previousPoint(world, a, contact[4], contact[5], contact[6], s, S_Q1);
-  previousPoint(world, b, contact[4], contact[5], contact[6], s, S_Q3);
-  for (let c = 0; c < 3; c++) {
-    s[S_R1 + c] = contact[4 + c] - x[3 * a + c];
-    s[S_R2 + c] = contact[4 + c] - x[3 * b + c];
-  }
-  slide(
-    world,
-    a,
-    b,
-    depth,
-    s[S_Q3] - s[S_Q1],
-    s[S_Q3 + 1] - s[S_Q1 + 1],
-    s[S_Q3 + 2] - s[S_Q1 + 2],
-    contact[0],
-    contact[1],
-    contact[2],
-  );
+  holdPair(world, a, b, contact, depth);
   roll(world, a, b, depth, radius, contact[0], contact[1], contact[2]);
+};
+
+/**
+ * Static friction between bodies `a` and `b` at `contact`: undoes up to
+ * `friction · depth` of their relative slide this substep. Along each body's
+ * length the slide and the lever are taken on its axis, and only across it at
+ * the contact surface: a log rocking on its two end contacts then doesn't read
+ * as slip, which friction would turn into a walk along its length.
+ */
+const holdPair = (
+  world: World,
+  a: number,
+  b: number,
+  contact: Float64Array,
+  depth: number,
+): void => {
+  axisSlide(world, a, world.capsuleA, contact, S_A);
+  axisSlide(world, b, world.capsuleB, contact, S_B);
+  const s = world.scratch;
+  const nx = contact[0];
+  const ny = contact[1];
+  const nz = contact[2];
+  let tx = s[S_A + 6] - s[S_B + 6];
+  let ty = s[S_A + 7] - s[S_B + 7];
+  let tz = s[S_A + 8] - s[S_B + 8];
+  const dn = nx * tx + ny * ty + nz * tz;
+  tx -= nx * dn;
+  ty -= ny * dn;
+  tz -= nz * dn;
+  const length = hypot3(tx, ty, tz);
+  if (length < 1e-9) return;
+  s[S_N] = tx / length;
+  s[S_N + 1] = ty / length;
+  s[S_N + 2] = tz / length;
+  const weights =
+    axisWeight(world, a, S_A, contact, S_K1) + axisWeight(world, b, S_B, contact, S_K2);
+  if (weights <= 0) return;
+  const lambda = Math.min(length, world.friction * depth) / weights;
+  shove(world, a, S_K1, -lambda);
+  shove(world, b, S_K2, lambda);
+};
+
+/**
+ * Body `i`'s part of a contact for `holdPair`, at scratch offset `o`: its
+ * axis, the lever to its axis point under `contact`, how far its material
+ * there slid this substep (on the axis along its length, at the surface
+ * across it), and the contact's height above the axis.
+ */
+const axisSlide = (
+  world: World,
+  i: number,
+  capsule: Float64Array,
+  contact: Float64Array,
+  o: number,
+): void => {
+  const s = world.scratch;
+  const x = world.position;
+  const lx = capsule[3] - capsule[0];
+  const ly = capsule[4] - capsule[1];
+  const lz = capsule[5] - capsule[2];
+  const length = hypot3(lx, ly, lz);
+  const k = length > 0 ? 1 / length : 0;
+  s[o] = lx * k;
+  s[o + 1] = ly * k;
+  s[o + 2] = lz * k;
+  const px = contact[4];
+  const py = contact[5];
+  const pz = contact[6];
+  const height =
+    (px - x[3 * i]) * contact[0] +
+    (py - x[3 * i + 1]) * contact[1] +
+    (pz - x[3 * i + 2]) * contact[2];
+  s[o + 9] = height;
+  const ax = px - height * contact[0];
+  const ay = py - height * contact[1];
+  const az = pz - height * contact[2];
+  s[o + 3] = ax - x[3 * i];
+  s[o + 4] = ay - x[3 * i + 1];
+  s[o + 5] = az - x[3 * i + 2];
+  previousPoint(world, i, ax, ay, az, s, S_Q1);
+  previousPoint(world, i, px, py, pz, s, S_Q3);
+  // The axis point's slide, plus the surface's extra slide across the axis.
+  const mx = ax - s[S_Q1];
+  const my = ay - s[S_Q1 + 1];
+  const mz = az - s[S_Q1 + 2];
+  let ex = px - s[S_Q3] - mx;
+  let ey = py - s[S_Q3 + 1] - my;
+  let ez = pz - s[S_Q3 + 2] - mz;
+  const along = ex * s[o] + ey * s[o + 1] + ez * s[o + 2];
+  ex -= along * s[o];
+  ey -= along * s[o + 1];
+  ez -= along * s[o + 2];
+  s[o + 6] = mx + ex;
+  s[o + 7] = my + ey;
+  s[o + 8] = mz + ez;
+};
+
+/**
+ * Body `i`'s generalised inverse mass for a push along `S_N` at the lever
+ * `axisSlide` left at `o`: the push turns it about the axis point, plus, across
+ * its length only, about the contact surface. Leaves I⁻¹τ at `ko`.
+ */
+const axisWeight = (
+  world: World,
+  i: number,
+  o: number,
+  contact: Float64Array,
+  ko: number,
+): number => {
+  if (!isDynamic(world, i)) return 0;
+  const s = world.scratch;
+  const tx = s[S_N];
+  const ty = s[S_N + 1];
+  const tz = s[S_N + 2];
+  const along = tx * s[o] + ty * s[o + 1] + tz * s[o + 2];
+  const h = s[o + 9];
+  const cx = (tx - along * s[o]) * h;
+  const cy = (ty - along * s[o + 1]) * h;
+  const cz = (tz - along * s[o + 2]) * h;
+  const nx = contact[0];
+  const ny = contact[1];
+  const nz = contact[2];
+  // τ = lever × t + n × (the across part of t) · height
+  s[S_W] = s[o + 4] * tz - s[o + 5] * ty + ny * cz - nz * cy;
+  s[S_W + 1] = s[o + 5] * tx - s[o + 3] * tz + nz * cx - nx * cz;
+  s[S_W + 2] = s[o + 3] * ty - s[o + 4] * tx + nx * cy - ny * cx;
+  inverseInertia(world, i, s, ko, s, S_W);
+  return 1 / world.mass[i] + s[S_W] * s[ko] + s[S_W + 1] * s[ko + 1] + s[S_W + 2] * s[ko + 2];
+};
+
+/** Moves body `i` by `lambda` along `S_N` and turns it by `lambda` times the I⁻¹τ at `ko`. */
+const shove = (world: World, i: number, ko: number, lambda: number): void => {
+  if (!isDynamic(world, i)) return;
+  const s = world.scratch;
+  const x = world.position;
+  const m = lambda / world.mass[i];
+  x[3 * i] += s[S_N] * m;
+  x[3 * i + 1] += s[S_N + 1] * m;
+  x[3 * i + 2] += s[S_N + 2] * m;
+  spin(world.orientation, 4 * i, s[ko] * lambda, s[ko + 1] * lambda, s[ko + 2] * lambda);
 };
 
 /** Muscles also damp: the relative turn rate between parent and child bleeds away. */
