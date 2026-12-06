@@ -13,6 +13,7 @@ import {
   type ReadonlyFloats,
 } from "./Floats.ts";
 import * as Vector3 from "./Vector3.ts";
+import { hypot3 } from "./internal/hypot.ts";
 
 /** Six numbers: the origin at 0–2 and the unit direction at 3–5. */
 export type Ray = Floats;
@@ -81,7 +82,7 @@ export const lookAt = (out: Ray, ray: ReadonlyFloats, target: ReadonlyFloats): R
   const dx = target[0] - ox,
     dy = target[1] - oy,
     dz = target[2] - oz;
-  const k = 1 / (Math.hypot(dx, dy, dz) || 1);
+  const k = 1 / (hypot3(dx, dy, dz) || 1);
   return setComponents(out, ox, oy, oz, dx * k, dy * k, dz * k);
 };
 

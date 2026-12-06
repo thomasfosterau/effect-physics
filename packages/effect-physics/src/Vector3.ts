@@ -14,6 +14,7 @@ import {
 } from "./Floats.ts";
 import { clamp as clampScalar_ } from "./MathUtils.ts";
 import * as Quaternion from "./Quaternion.ts";
+import { hypot3 } from "./internal/hypot.ts";
 
 /** Three numbers, x, y and z, at indices 0–2. */
 export type Vector3 = Floats;
@@ -335,12 +336,7 @@ export const setFromMatrix3Column = (out: Vector3, m: ReadonlyFloats, index: num
 
 /** The scale along each axis of a 4×4 matrix: the lengths of its first three columns. */
 export const setFromMatrixScale = (out: Vector3, m: ReadonlyFloats): Vector3 =>
-  set(
-    out,
-    Math.hypot(m[0], m[1], m[2]),
-    Math.hypot(m[4], m[5], m[6]),
-    Math.hypot(m[8], m[9], m[10]),
-  );
+  set(out, hypot3(m[0], m[1], m[2]), hypot3(m[4], m[5], m[6]), hypot3(m[8], m[9], m[10]));
 
 /** Exact equality of the three components. */
 export const equals = (a: ReadonlyFloats, b: ReadonlyFloats): boolean => equalsN(a, b, 3);

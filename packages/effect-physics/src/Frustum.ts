@@ -5,6 +5,7 @@
  */
 import { alloc, type Floats, type Precision, type ReadonlyFloats } from "./Floats.ts";
 import { type CoordinateSystem, WebGPUCoordinateSystem } from "./Matrix4.ts";
+import { hypot3 } from "./internal/hypot.ts";
 
 /** Twenty-four numbers: plane `i` at `4i`–`4i + 3`. */
 export type Frustum = Floats;
@@ -18,7 +19,7 @@ export const copy = (out: Frustum, f: ReadonlyFloats): Frustum => {
 };
 
 const setPlane = (out: Frustum, i: number, x: number, y: number, z: number, w: number) => {
-  const k = 1 / Math.hypot(x, y, z);
+  const k = 1 / hypot3(x, y, z);
   out[i * 4] = x * k;
   out[i * 4 + 1] = y * k;
   out[i * 4 + 2] = z * k;
