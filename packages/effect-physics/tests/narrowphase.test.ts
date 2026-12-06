@@ -183,12 +183,28 @@ describe("contacts", () => {
       for (const p of core(c, 400)) least = Math.min(least, Narrowphase.boxSignedDistance(box, p));
       if (Narrowphase.capsuleBox(contact, c, box)) {
         // Sampling overestimates the least distance, so the true depth is a little deeper.
-        assert.isAbove(contact[3], c[6] - least - 1e-6);
+        assert.isAbove(contact[3], c[6] - least - 1e-12);
         // The signed distance changes at most 1 per unit along the core, so by half a sample step.
         assert.isBelow(contact[3], c[6] - least + distance(c, c.slice(3)) / 800 + 1e-9);
       } else assert.isAbove(least, c[6] - 1e-6);
     }
     assert.isAbove(inside, 5);
+  });
+
+  it("capsule–box: the least distance exactly, at the edges of the search", () => {
+    const box = [-1, -1, -1, 1, 1, 1];
+    // A point: just a sphere.
+    assert.isTrue(Narrowphase.capsuleBox(contact, [0, 1.2, 0, 0, 1.2, 0, 0.3], box));
+    assert.isBelow(Math.abs(contact[3] - 0.1), 1e-12);
+    // Along a face, outside: every point is as close; depth is exact.
+    assert.isTrue(Narrowphase.capsuleBox(contact, [-3, 1.1, 0, 3, 1.1, 0, 0.2], box));
+    assert.isBelow(Math.abs(contact[3] - 0.1), 1e-12);
+    // Through the middle: deepest at the centre, a whole half-size in.
+    assert.isTrue(Narrowphase.capsuleBox(contact, [-3, 0, 0, 3, 0, 0, 0.1], box));
+    assert.isBelow(Math.abs(contact[3] - 1.1), 1e-12);
+    // Past a corner, the least distance is to the edge, between breakpoints.
+    assert.isTrue(Narrowphase.capsuleBox(contact, [2, 1.05, -3, -2, 1.05, 3, 0.1], box));
+    assert.isBelow(Math.abs(contact[3] - 0.05), 1e-12);
   });
 
   it("box–box: least overlap, pushing the first out", () => {
