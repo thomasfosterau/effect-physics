@@ -97,6 +97,17 @@ export interface World {
   /** The capsule's end centres in the body's own frame, `a` then `b`: six numbers a body. */
   ends: Float64Array;
   radius: Float64Array;
+  /**
+   * Coefficient of restitution, 0 (dead) to 1 (perfectly elastic): how much
+   * of the speed a body hits with it keeps, along the contact normal. A
+   * pair's contact takes the larger of the two; the ground has none of its own.
+   */
+  restitution: Float64Array;
+  /**
+   * The hardest each body has hit anything (m/s, along the contact normal)
+   * during the last `step`, or 0: for sounds, marks and damage.
+   */
+  impact: Float64Array;
   readonly joints: Array<Joint>;
   readonly drives: Array<Drive>;
   readonly distances: Array<Distance>;
@@ -117,6 +128,9 @@ export interface World {
   /** The last contact pass's contacts, for rolling resistance: seven numbers each (bodies, depth, radius, normal). */
   rolls: Float64Array;
   rollCount: number;
+  /** The last contact pass's contacts, for restitution: nine numbers each (bodies, normal, point, normal speed before). */
+  hits: Float64Array;
+  hitCount: number;
   /** Whether this is the substep's last contact pass. */
   lastPass: boolean;
   readonly scratch: Float64Array;
@@ -178,6 +192,8 @@ export const make = (options: Options = {}): World => {
     inertia: new Float64Array(3 * n),
     ends: new Float64Array(6 * n),
     radius: new Float64Array(n),
+    restitution: new Float64Array(n),
+    impact: new Float64Array(n),
     joints: [],
     drives: [],
     distances: [],
@@ -190,6 +206,8 @@ export const make = (options: Options = {}): World => {
     rollingFriction: options.rollingFriction ?? 0,
     rolls: new Float64Array(7 * 16),
     rollCount: 0,
+    hits: new Float64Array(9 * 16),
+    hitCount: 0,
     lastPass: false,
     scratch: new Float64Array(64),
     contact: new Float64Array(7),
@@ -221,6 +239,8 @@ const reserve = (world: World, n: number): void => {
   world.inertia = grown(world.inertia, 3 * size);
   world.ends = grown(world.ends, 6 * size);
   world.radius = grown(world.radius, size);
+  world.restitution = grown(world.restitution, size);
+  world.impact = grown(world.impact, size);
   world.bounds = { min: emptyColumns(size), max: emptyColumns(size) };
 };
 
@@ -235,6 +255,8 @@ export interface CapsuleOptions {
   readonly position: ReadonlyFloats;
   /** `[x, y, z, w]`; the identity unless stated. */
   readonly orientation?: ReadonlyFloats;
+  /** Coefficient of restitution (0 unless stated): see `World.restitution`. */
+  readonly restitution?: number;
 }
 
 /**
@@ -266,6 +288,8 @@ export const addCapsule = (world: World, options: CapsuleOptions): number => {
   world.inertia[3 * i + 2] = finite ? across + (along - across) * uz * uz : Infinity;
   world.mass[i] = mass;
   world.radius[i] = r;
+  world.restitution[i] = options.restitution ?? 0;
+  world.impact[i] = 0;
   for (let c = 0; c < 3; c++) {
     world.ends[6 * i + c] = a[c];
     world.ends[6 * i + 3 + c] = b[c];
@@ -737,6 +761,18 @@ const solveGround = (world: World, ground: ReadonlyFloats, b: number, end: numbe
   s[S_C] = nx * depth;
   s[S_C + 1] = ny * depth;
   s[S_C + 2] = nz * depth;
+  if (world.lastPass)
+    hit(
+      world,
+      b,
+      -1,
+      nx,
+      ny,
+      nz,
+      x[3 * b] + s[S_R1],
+      x[3 * b + 1] + s[S_R1 + 1],
+      x[3 * b + 2] + s[S_R1 + 2],
+    );
   applyPositional(world, b, -1, 0);
   // Static friction: undo the contact point's slide along the ground this
   // substep, as far as friction holds.
@@ -932,6 +968,135 @@ const previousPoint = (
   out[o + 2] += pp[3 * b + 2];
 };
 
+/**
+ * Velocity of body `b`'s material at world point `p` along `n`: `(v + ω × r) · n`
+ * with `r = p − x`. Zero for a static body or none (−1).
+ */
+const normalSpeed = (
+  world: World,
+  b: number,
+  nx: number,
+  ny: number,
+  nz: number,
+  px: number,
+  py: number,
+  pz: number,
+): number => {
+  if (!isDynamic(world, b)) return 0;
+  const v = world.velocity;
+  const w = world.angularVelocity;
+  const x = world.position;
+  const rx = px - x[3 * b];
+  const ry = py - x[3 * b + 1];
+  const rz = pz - x[3 * b + 2];
+  const wx = w[3 * b];
+  const wy = w[3 * b + 1];
+  const wz = w[3 * b + 2];
+  return (
+    (v[3 * b] + wy * rz - wz * ry) * nx +
+    (v[3 * b + 1] + wz * rx - wx * rz) * ny +
+    (v[3 * b + 2] + wx * ry - wy * rx) * nz
+  );
+};
+
+/**
+ * Notes a contact for restitution, which `restitute` applies once velocities
+ * are derived, with the speed body `b1` was closing on `b2` along `n` before
+ * the substep's solve (negative when closing). Also records each body's hardest impact.
+ */
+const hit = (
+  world: World,
+  b1: number,
+  b2: number,
+  nx: number,
+  ny: number,
+  nz: number,
+  px: number,
+  py: number,
+  pz: number,
+): void => {
+  const closing =
+    normalSpeed(world, b1, nx, ny, nz, px, py, pz) - normalSpeed(world, b2, nx, ny, nz, px, py, pz);
+  if (closing >= 0) return;
+  if (b1 >= 0 && -closing > world.impact[b1]) world.impact[b1] = -closing;
+  if (b2 >= 0 && -closing > world.impact[b2]) world.impact[b2] = -closing;
+  const e = Math.max(b1 >= 0 ? world.restitution[b1] : 0, b2 >= 0 ? world.restitution[b2] : 0);
+  if (e <= 0) return;
+  if (world.hits.length < 9 * (world.hitCount + 1))
+    world.hits = grown(world.hits, 2 * world.hits.length);
+  const r = world.hits;
+  const o = 9 * world.hitCount++;
+  r[o] = b1;
+  r[o + 1] = b2;
+  r[o + 2] = nx;
+  r[o + 3] = ny;
+  r[o + 4] = nz;
+  r[o + 5] = px;
+  r[o + 6] = py;
+  r[o + 7] = pz;
+  r[o + 8] = closing * e;
+};
+
+/**
+ * Restitution (Müller et al. 2020, §3.6): at each contact the last pass
+ * found, sets the bodies' relative normal speed to `−e` times what it was
+ * before the solve. Below the speed gravity gives in two substeps it bounces
+ * nothing, so resting bodies stay at rest.
+ */
+const restitute = (world: World, h: number): void => {
+  const r = world.hits;
+  const s = world.scratch;
+  const g = world.gravity;
+  const still = 2 * h * hypot3(g[0], g[1], g[2]);
+  for (let o = 0; o < 9 * world.hitCount; o += 9) {
+    const target = -r[o + 8];
+    if (target <= still) continue;
+    const b1 = r[o];
+    const b2 = r[o + 1];
+    const nx = r[o + 2];
+    const ny = r[o + 3];
+    const nz = r[o + 4];
+    const px = r[o + 5];
+    const py = r[o + 6];
+    const pz = r[o + 7];
+    const now =
+      normalSpeed(world, b1, nx, ny, nz, px, py, pz) -
+      normalSpeed(world, b2, nx, ny, nz, px, py, pz);
+    const dv = target - now;
+    if (dv <= 0) continue;
+    s[S_N] = nx;
+    s[S_N + 1] = ny;
+    s[S_N + 2] = nz;
+    offset(world, b1, S_R1, px, py, pz);
+    offset(world, b2, S_R2, px, py, pz);
+    const w = weight(world, b1, S_R1, S_N, S_K1) + weight(world, b2, S_R2, S_N, S_K2);
+    if (w <= 0) continue;
+    const lambda = dv / w;
+    if (isDynamic(world, b1)) applyImpulse(world, b1, S_K1, lambda);
+    if (isDynamic(world, b2)) applyImpulse(world, b2, S_K2, -lambda);
+  }
+};
+
+/** Point `p`'s offset from body `b`'s centre of mass, at scratch offset `ro` (nothing for no body). */
+const offset = (world: World, b: number, ro: number, px: number, py: number, pz: number): void => {
+  if (b < 0) return;
+  const s = world.scratch;
+  const x = world.position;
+  s[ro] = px - x[3 * b];
+  s[ro + 1] = py - x[3 * b + 1];
+  s[ro + 2] = pz - x[3 * b + 2];
+};
+
+/** Body `b`'s velocities after impulse `lambda` along `S_N`, its turn per unit impulse at `ko`. */
+const applyImpulse = (world: World, b: number, ko: number, lambda: number): void => {
+  const s = world.scratch;
+  const m = lambda / world.mass[b];
+  for (let c = 0; c < 3; c++) {
+    world.velocity[3 * b + c] += s[S_N + c] * m;
+    world.angularVelocity[3 * b + c] += s[ko + c] * lambda;
+  }
+};
+
 /** Pushes overlapping bodies apart, found by sweep-and-prune over their capsules' bounds. */
 const solveContacts = (world: World): void => {
   updateBounds(world);
@@ -992,6 +1157,8 @@ const solveContact = (
     s[S_R1 + c] = contact[4 + c] - x[3 * a + c];
     s[S_R2 + c] = contact[4 + c] - x[3 * b + c];
   }
+  if (world.lastPass)
+    hit(world, a, b, contact[0], contact[1], contact[2], contact[4], contact[5], contact[6]);
   applyPositional(world, a, b, 0);
   // Static friction against the two contact points' relative slide.
   previousPoint(world, a, contact[4], contact[5], contact[6], s, S_Q1);
@@ -1133,10 +1300,12 @@ const solveGrounds = (world: World, ground: ReadonlyFloats): void => {
  * predicts every body under gravity, then solves, in order: joints (muscle,
  * limit, then the anchors meeting), distance constraints, drives, ground
  * contacts, and contacts between bodies; then derives velocities and applies
- * rolling resistance and the muscles' damping.
+ * restitution, rolling resistance and the muscles' damping. `World.impact`
+ * holds each body's hardest hit during the step.
  */
 export const step = (world: World, dt: number, substeps = 20): void => {
   if (dt <= 0) return;
+  world.impact.fill(0, 0, world.count);
   const h = dt / substeps;
   for (let n = 0; n < substeps; n++) substep(world, h);
 };
@@ -1147,12 +1316,14 @@ const substep = (world: World, h: number): void => {
   for (const distance of world.distances) solveDistance(world, distance, h);
   for (const drive of world.drives) solveDrive(world, drive, h);
   world.rollCount = 0;
+  world.hitCount = 0;
   for (let pass = 0; pass < world.contactIterations; pass++) {
     world.lastPass = pass === world.contactIterations - 1;
     if (world.collisions) solveContacts(world);
     if (Option.isSome(world.ground)) solveGrounds(world, world.ground.value);
   }
   updateVelocities(world, h);
+  restitute(world, h);
   resistRolling(world, h);
   for (const joint of world.joints) dampJoint(world, joint, h);
   for (const drive of world.drives) dampDrive(world, drive, h);
