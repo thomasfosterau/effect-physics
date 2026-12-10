@@ -153,3 +153,4 @@ vite.config.ts.timestamp-*
 packages/*/tests/peers/rust/target/
 packages/*/results/
 __pycache__/
+.vitest/
