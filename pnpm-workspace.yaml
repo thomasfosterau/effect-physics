@@ -14,7 +14,7 @@ catalog:
   "@effect/tsgo": 0.76.0
   "@effect/vitest": 4.2.1
   "@enfect/oxlint": ^0.10.1
-  "@types/node": ^26.6.11
+  "@types/node": ^26.6.12
   # The reference implementation the tests compare against.
   "@types/three": ^0.187.0
   effect: 4.2.1
