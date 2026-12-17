@@ -34,6 +34,17 @@ export default defineConfig({
         rules: { "effect/imperative-loops": "off" },
       },
       {
+        // Each geometry module's `make` allocates a buffer; none is a service.
+        files: ["packages/effect-physics/src/**", "packages/*/tests/**"],
+        rules: { "effect/no-service-constructor-imports": "off" },
+      },
+      {
+        // `Color` exports its own `Record` schema, so `effect/Record` can't
+        // take that name there.
+        files: ["packages/effect-physics/src/Color.ts"],
+        rules: { "effect/prefer-namespace-imports": "off" },
+      },
+      {
         // Dispatch on the Euler order inside per-vector kernels: a `Match`
         // pipeline would allocate on every call.
         files: [

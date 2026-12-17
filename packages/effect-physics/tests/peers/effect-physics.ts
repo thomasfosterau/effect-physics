@@ -5,7 +5,7 @@
  */
 import { performance } from "node:perf_hooks";
 import { version } from "node:process";
-import * as Arr from "effect/Array";
+import * as Array from "effect/Array";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -41,7 +41,7 @@ const measure = (f: () => void): number => {
     for (let i = 0; i < n; i++) f();
     times.push((performance.now() - start) / n);
   }
-  return Arr.sort(times, Order.Number)[Math.floor(batches / 2)] ?? Number.NaN;
+  return Array.sort(times, Order.Number)[Math.floor(batches / 2)] ?? Number.NaN;
 };
 
 const frac = (x: number) => x - Math.floor(x);
@@ -78,13 +78,13 @@ const matrices = new Float64Array(16 * n);
 for (let i = 0; i < n; i++)
   Matrix4.compose(at(matrices, 16, i), at(positions, 3, i), at(rotations, 4, i), at(scales, 3, i));
 // Views made once, so the timed loops don't allocate them.
-const positionViews = Arr.makeBy(n, (i) => at(positions, 3, i));
-const scaleViews = Arr.makeBy(n, (i) => at(scales, 3, i));
-const rotationViews = Arr.makeBy(n, (i) => at(rotations, 4, i));
-const matrixViews = Arr.makeBy(n, (i) => at(matrices, 16, i));
+const positionViews = Array.makeBy(n, (i) => at(positions, 3, i));
+const scaleViews = Array.makeBy(n, (i) => at(scales, 3, i));
+const rotationViews = Array.makeBy(n, (i) => at(rotations, 4, i));
+const matrixViews = Array.makeBy(n, (i) => at(matrices, 16, i));
 const out = new Float64Array(16 * n);
-const outViews = Arr.makeBy(n, (i) => at(out, 16, i));
-const outQuaternions = Arr.makeBy(n, (i) => at(out, 4, i));
+const outViews = Array.makeBy(n, (i) => at(out, 16, i));
+const outQuaternions = Array.makeBy(n, (i) => at(out, 4, i));
 
 // 100,000 points: point j is hash(3j + 1), hash(3j + 2), hash(3j + 3).
 const points = 100_000;
@@ -132,7 +132,7 @@ const sweep = Broadphase.makeSweepAndPrune();
 
 // 10,000 capsules and boxes near the origin, each tested against the next (cyclically).
 const m = 10_000;
-const capsules = Arr.makeBy(m, (i) => {
+const capsules = Array.makeBy(m, (i) => {
   const k = 8 * i + 1;
   const ax = hash(k);
   const ay = hash(k + 1);
@@ -143,7 +143,7 @@ const capsules = Arr.makeBy(m, (i) => {
     0.1 + 0.1 * (hash(k + 6) + 0.5),
   );
 });
-const boxes = Arr.makeBy(m, (i) => {
+const boxes = Array.makeBy(m, (i) => {
   const k = 4 * i + 500_000;
   const x = hash(k);
   const y = hash(k + 1);
@@ -318,7 +318,7 @@ Effect.runSync(
     Schema.encodeSync(Run)({
       library: "effect-physics",
       version: `${packageJson.version} (Node ${version})`,
-      results: Arr.map(cases, ([name, c]) => ({
+      results: Array.map(cases, ([name, c]) => ({
         case: name,
         via: "effect-physics",
         value: c.value(),
