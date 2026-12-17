@@ -13,7 +13,7 @@ catalog:
   # listed in its README; move it together with vite-plus and typescript.
   "@effect/tsgo": 0.78.0
   "@effect/vitest": 4.2.1
-  "@enfect/oxlint": ^0.10.1
+  "@enfect/oxlint": ^0.11.0
   "@types/node": ^26.6.12
   # The reference implementation the tests compare against.
   "@types/three": ^0.187.0
