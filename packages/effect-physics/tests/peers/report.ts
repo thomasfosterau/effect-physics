@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
 import { argv } from "node:process";
-import * as Arr from "effect/Array";
+import * as Array from "effect/Array";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -25,9 +25,9 @@ const tolerance = (name: string) =>
 
 const [dir = "results"] = argv.slice(2);
 const files: ReadonlyArray<string> = readdirSync(dir);
-const runs = Arr.sort(
-  Arr.map(
-    Arr.filter(files, (file) => file.endsWith(".json")),
+const runs = Array.sort(
+  Array.map(
+    Array.filter(files, (file) => file.endsWith(".json")),
     (file: string) => Schema.decodeSync(Run)(readFileSync(join(dir, file), "utf8")),
   ),
   // effect-physics first, then the others by name.
@@ -38,7 +38,7 @@ const runs = Arr.sort(
 );
 
 const resultOf = (run: Run, name: string) =>
-  Arr.findFirst(run.results, (result) => result.case === name);
+  Array.findFirst(run.results, (result) => result.case === name);
 
 const formatTime = (ms: number) =>
   ms >= 1000
@@ -47,10 +47,10 @@ const formatTime = (ms: number) =>
       ? `${ms.toFixed(2)} ms`
       : `${(ms * 1000).toFixed(1)} µs`;
 
-const reference = Arr.findFirst(runs, (run) => run.library === ours);
+const reference = Array.findFirst(runs, (run) => run.library === ours);
 const names = Option.match(reference, {
-  onNone: () => Arr.dedupe(Arr.flatMap(runs, (run) => Arr.map(run.results, (r) => r.case))),
-  onSome: (run) => Arr.map(run.results, (r) => r.case),
+  onNone: () => Array.dedupe(Array.flatMap(runs, (run) => Array.map(run.results, (r) => r.case))),
+  onSome: (run) => Array.map(run.results, (r) => r.case),
 });
 
 const agrees = (name: string, value: Option.Option<number>, expected: Option.Option<number>) =>
@@ -61,11 +61,11 @@ const agrees = (name: string, value: Option.Option<number>, expected: Option.Opt
 
 const row = (name: string) => {
   const base = Option.flatMap(reference, (run) => resultOf(run, name));
-  const times = Arr.map(runs, (run) => Option.map(resultOf(run, name), (r) => r.ms));
-  const fastest = Arr.reduce(times, Number.POSITIVE_INFINITY, (min, t) =>
+  const times = Array.map(runs, (run) => Option.map(resultOf(run, name), (r) => r.ms));
+  const fastest = Array.reduce(times, Number.POSITIVE_INFINITY, (min, t) =>
     Option.match(t, { onNone: () => min, onSome: (ms) => Math.min(min, ms) }),
   );
-  const cells = Arr.map(runs, (run) =>
+  const cells = Array.map(runs, (run) =>
     Option.match(resultOf(run, name), {
       onNone: () => "–",
       onSome: (result) => {
@@ -87,17 +87,19 @@ const row = (name: string) => {
 // The geometric mean over the shared cases of a library's time over ours.
 const geometricMean = (run: Run) =>
   Option.flatMap(reference, (ref) => {
-    const ratios = Arr.getSomes(
-      Arr.map(ref.results, (b) => Option.map(resultOf(run, b.case), (r) => Math.log(r.ms / b.ms))),
+    const ratios = Array.getSomes(
+      Array.map(ref.results, (b) =>
+        Option.map(resultOf(run, b.case), (r) => Math.log(r.ms / b.ms)),
+      ),
     );
-    return Arr.isReadonlyArrayNonEmpty(ratios)
-      ? Option.some(Math.exp(Arr.reduce(ratios, 0, (s, x) => s + x) / ratios.length))
+    return Array.isReadonlyArrayNonEmpty(ratios)
+      ? Option.some(Math.exp(Array.reduce(ratios, 0, (s, x) => s + x) / ratios.length))
       : Option.none();
   });
 
-const overall = Arr.getSomes(
-  Arr.map(
-    Arr.filter(runs, (run) => run.library !== ours),
+const overall = Array.getSomes(
+  Array.map(
+    Array.filter(runs, (run) => run.library !== ours),
     (run) => Option.map(geometricMean(run), (g) => `${run.library} ${g.toFixed(2)}×`),
   ),
 );
@@ -107,14 +109,14 @@ const lines = [
   "",
   "Each cell is the median time per call, that time as a multiple of effect-physics' (below 1× the other library is faster) and the library that ran it. The fastest in each row is bold. ⚠️ marks a result that disagrees with effect-physics', so that case isn't comparing like work. The rigid-body scenes have no checksum: each engine has its own solver, so they compare the cost of a similar scene, not the same arithmetic.",
   "",
-  ...(Arr.isReadonlyArrayEmpty(overall)
+  ...(Array.isReadonlyArrayEmpty(overall)
     ? []
     : [`Geometric mean over all cases: ${overall.join(", ")}.`, ""]),
-  `| Case | ${Arr.map(runs, (run) => run.library).join(" | ")} |`,
-  `| --- | ${Arr.map(runs, () => "---:").join(" | ")} |`,
-  ...Arr.map(names, row),
+  `| Case | ${Array.map(runs, (run) => run.library).join(" | ")} |`,
+  `| --- | ${Array.map(runs, () => "---:").join(" | ")} |`,
+  ...Array.map(names, row),
   "",
-  ...Arr.map(runs, (run) => `- **${run.library}**: ${run.version}`),
+  ...Array.map(runs, (run) => `- **${run.library}**: ${run.version}`),
   `- One runner (${cpus()[0]?.model ?? "unknown CPU"}), one thread each.`,
 ];
 

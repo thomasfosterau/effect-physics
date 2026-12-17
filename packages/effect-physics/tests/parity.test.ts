@@ -1,6 +1,6 @@
 // Every function here should agree with three.js's method of the same name.
 import { assert, describe, it } from "@effect/vitest";
-import * as P from "effect/Predicate";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as THREE from "three";
 import * as Box3 from "../src/Box3.ts";
@@ -25,7 +25,7 @@ const snapNumber = (x: number) => Math.round(x * 1024) / 1024;
 function snap(x: number): number;
 function snap(x: ReadonlyArray<number>): Array<number>;
 function snap(x: number | ReadonlyArray<number>): number | Array<number> {
-  return P.isNumber(x) ? snapNumber(x) : x.map(snapNumber);
+  return Predicate.isNumber(x) ? snapNumber(x) : x.map(snapNumber);
 }
 
 const orders = ["XYZ", "YXZ", "ZXY", "ZYX", "YZX", "XZY"] as const;
