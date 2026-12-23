@@ -3,8 +3,8 @@
  * (the space lighting is done in). Hex numbers, CSS strings and HSL are
  * read and written as sRGB unless a colour space is given.
  */
+import * as HashMap from "effect/HashMap";
 import * as Option from "effect/Option";
-import * as R from "effect/Record";
 import * as Schema from "effect/Schema";
 import {
   alloc,
@@ -39,30 +39,30 @@ export const srgbToLinear = (c: number): number =>
 export const linearToSrgb = (c: number): number =>
   c < 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 0.41666) - 0.055;
 
-const NAMED: R.ReadonlyRecord<string, number> = {
-  black: 0x000000,
-  white: 0xffffff,
-  red: 0xff0000,
-  green: 0x008000,
-  lime: 0x00ff00,
-  blue: 0x0000ff,
-  yellow: 0xffff00,
-  cyan: 0x00ffff,
-  magenta: 0xff00ff,
-  grey: 0x808080,
-  gray: 0x808080,
-  silver: 0xc0c0c0,
-  orange: 0xffa500,
-  navy: 0x000080,
-  maroon: 0x800000,
-  purple: 0x800080,
-  teal: 0x008080,
-  olive: 0x808000,
-  brown: 0xa52a2a,
-  gold: 0xffd700,
-  pink: 0xffc0cb,
-  skyblue: 0x87ceeb,
-};
+const NAMED = HashMap.make(
+  ["black", 0x000000],
+  ["white", 0xffffff],
+  ["red", 0xff0000],
+  ["green", 0x008000],
+  ["lime", 0x00ff00],
+  ["blue", 0x0000ff],
+  ["yellow", 0xffff00],
+  ["cyan", 0x00ffff],
+  ["magenta", 0xff00ff],
+  ["grey", 0x808080],
+  ["gray", 0x808080],
+  ["silver", 0xc0c0c0],
+  ["orange", 0xffa500],
+  ["navy", 0x000080],
+  ["maroon", 0x800000],
+  ["purple", 0x800080],
+  ["teal", 0x008080],
+  ["olive", 0x808000],
+  ["brown", 0xa52a2a],
+  ["gold", 0xffd700],
+  ["pink", 0xffc0cb],
+  ["skyblue", 0x87ceeb],
+);
 
 /** A new colour from linear channels, white unless given (`f64` unless stated). */
 export const make = (r = 1, g = 1, b = 1, precision: Precision = "f64"): Color =>
@@ -196,7 +196,7 @@ export const setStyle = (
     }
     return false;
   }
-  return Option.match(R.get(NAMED, s.toLowerCase()), {
+  return Option.match(HashMap.get(NAMED, s.toLowerCase()), {
     onNone: () => false,
     onSome: (named) => {
       setHex(out, named, colorSpace);
