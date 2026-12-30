@@ -10,7 +10,7 @@
   ],
   // The Effect language service plugin named in tsconfig.json comes from @effect/tsgo.
   "ignoreDependencies": ["@effect/language-service"],
-  "duplicates": {
+  "duplication": {
     // Reviewed clones; a content change makes the group reportable again.
     // The geometry kernels are unrolled per component on purpose: Vector2/3/4
     // and Quaternion share shapes (records, `set`, component-wise maths),
@@ -20,20 +20,36 @@
     // noise samplers each hash their own lattice corners inline, and
     // fractal2 and fractal3 differ only in the sampler's arity.
     "ignoredClones": [
-      "dup:1e45cca9:2",
-      "dup:7bf86104:2",
-      "dup:02a09c9b:2",
-      "dup:dabc2185:2",
-      "dup:b31653e1:2",
-      "dup:bf0783a5:3",
-      "dup:b7bc1e0a:3",
-      "dup:54db111a:2",
-      "dup:2404bdae:2",
-      "dup:29b7764d:2",
-      "dup:987dbe27:2",
-      "dup:bc450a76:2",
-      "dup:e9a9044c:2",
-      "dup:421de616:2"
-    ]
+      "dup:c7bec5f31e45cca9:2",
+      "dup:417f227a7bf86104:2",
+      "dup:36d5720302a09c9b:2",
+      "dup:0e7388aedabc2185:2",
+      "dup:b7a92a18bf0783a5:3",
+      "dup:d83ab15eb7bc1e0a:3",
+      "dup:86d57cfa54db111a:2",
+      "dup:4571108f2404bdae:2",
+      "dup:fb91316629b7764d:2",
+      "dup:d6b8b297987dbe27:2",
+      "dup:e9398479bc450a76:2",
+      "dup:448fed6be9a9044c:2",
+      "dup:076d6e34421de616:2"
+    ],
+    "mode": "exact",
+    "ignoreSymlinks": false,
+    "tests": {
+      "ignore": false
+    },
+    "ignore": ["**/*.test.*"]
+  },
+  "rules": {
+    // Fallow 4 only warns on these by default; here they fail the audit.
+    "unused-file": "error",
+    "unused-enum-member": "error",
+    "unused-class-member": "error",
+    "unresolved-import": "error",
+    "duplicate-export": "error",
+    "complexity": "error",
+    "unresolved-catalog-reference": "error",
+    "misconfigured-dependency-override": "error"
   }
 }
