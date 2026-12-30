@@ -164,6 +164,10 @@ const E5 = -17253 / 339200;
 const E6 = 22 / 525;
 const E7 = -1 / 40;
 
+// With only a relative tolerance, an exact zero component has zero scale.
+const normalizedError = (error: number, scale: number): number =>
+  error === 0 && scale === 0 ? 0 : error / scale;
+
 /**
  * One Dormand–Prince step from `y` (with `k[0]` already holding `f(t, y)`),
  * leaving the fifth-order solution in `system.stage` and `f(t + dt, stage)`
@@ -203,7 +207,7 @@ const dormandPrince = (system: System, y: ReadonlyFloats): void => {
     const error =
       dt * (E1 * k1[i] + E3 * k3[i] + E4 * k4[i] + E5 * k5[i] + E6 * k6[i] + E7 * k7[i]);
     const scale = atol + rtol * Math.max(Math.abs(y[i]), Math.abs(stage[i]));
-    sum += (error / scale) ** 2;
+    sum += normalizedError(error, scale) ** 2;
   }
   scalars[4] = n === 0 ? 0 : Math.sqrt(sum / n);
 };
@@ -279,8 +283,21 @@ export class Rk45Error extends Schema.TaggedError<Rk45Error, { readonly brand: u
 ) {}
 
 /** How much to scale the step after one with this scaled error: Hairer's controller, safety 0.9, within [0.2, 5]. */
-const stepFactor = (error: number): number =>
-  error === 0 ? 5 : Math.min(5, Math.max(0.2, 0.9 * error ** -0.2));
+const stepFactor = (error: number): number => {
+  if (!Number.isFinite(error)) return 0.2;
+  return error === 0 ? 5 : Math.min(5, Math.max(0.2, 0.9 * error ** -0.2));
+};
+
+const trialError = (system: System, float32: boolean): number => {
+  const { dimension, stage, scalars } = system;
+  const error = scalars[4];
+  if (!(error <= 1)) return error;
+  // A finite error can hide an infinite stage (infinite scale) or overflow on a float32 write.
+  for (let i = 0; i < dimension; i++) {
+    if (!Number.isFinite(float32 ? Math.fround(stage[i]) : stage[i])) return Infinity;
+  }
+  return error;
+};
 
 /** Makes `stage` the new state and `k[6]` the next step's `k[0]` (first same as last). */
 const accept = (y: Floats, system: System): void => {
@@ -293,15 +310,36 @@ const accept = (y: Floats, system: System): void => {
   }
 };
 
+const stepSize = (fallback: number, step?: number): number => {
+  if (step === undefined) return fallback;
+  if (!Number.isFinite(step) || step <= 0)
+    throw new RangeError("Step sizes must be positive and finite");
+  return step;
+};
+
+const validTolerances = (rtol: number, atol: number): boolean =>
+  Number.isFinite(rtol) &&
+  Number.isFinite(atol) &&
+  rtol >= 0 &&
+  atol >= 0 &&
+  (rtol > 0 || atol > 0);
+
 const settings = (options: Rk45Options, span: number) => {
-  const maxStep = options.maxStep ?? span;
+  const { rtol = 1e-6, atol = 1e-9, maxSteps = 100_000 } = options;
+  if (!Number.isFinite(span)) throw new RangeError("The integration interval must be finite");
+  if (!validTolerances(rtol, atol))
+    throw new RangeError("rtol and atol must be finite, non-negative and not both zero");
+  if (!Number.isInteger(maxSteps) || maxSteps < 1)
+    throw new RangeError("maxSteps must be a positive integer");
+
+  const maxStep = stepSize(span, options.maxStep);
   return {
-    rtol: options.rtol ?? 1e-6,
-    atol: options.atol ?? 1e-9,
+    rtol,
+    atol,
     maxStep,
-    minStep: options.minStep ?? span * 1e-12,
-    maxSteps: options.maxSteps ?? 100_000,
-    initialStep: Math.min(options.initialStep ?? span / 100, maxStep),
+    minStep: stepSize(span * 1e-12, options.minStep),
+    maxSteps,
+    initialStep: Math.min(stepSize(span / 100, options.initialStep), maxStep),
   };
 };
 
@@ -309,7 +347,12 @@ const settings = (options: Rk45Options, span: number) => {
  * Integrates `y` in place from `t0` to `t1` (either direction) with adaptive
  * Dormand–Prince 5(4) steps, the method of MATLAB's `ode45` and SciPy's
  * `RK45`: first-same-as-last, with a step controller that keeps each step's
- * local error within `atol + rtol·|y|`.
+ * local error within `atol + rtol·|y|`. A non-finite error or a solution that
+ * would overflow `y` rejects the step, leaving `y` at the last accepted time.
+ *
+ * @throws RangeError for invalid inputs. The interval must be finite.
+ * Tolerances must be finite, non-negative and not both zero. Supplied step
+ * sizes must be positive and finite, and `maxSteps` a positive integer.
  */
 export const rk45 = (
   y: Floats,
@@ -318,10 +361,13 @@ export const rk45 = (
   t1: number,
   options: Rk45Options = {},
 ): Result.Result<Rk45Stats, Rk45Error> => {
-  const span = Math.abs(t1 - t0);
-  const direction = t1 >= t0 ? 1 : -1;
+  const interval = t1 - t0;
+  const span = Math.abs(interval);
+  const direction = Math.sign(interval);
   const { rtol, atol, maxStep, minStep, maxSteps, initialStep } = settings(options, span);
+  if (span === 0) return Result.succeed({ t: t0, accepted: 0, rejected: 0, step: initialStep });
   const scalars = system.scalars;
+  const float32 = y instanceof Float32Array;
   let h = initialStep;
   let t = t0;
   let accepted = 0;
@@ -333,19 +379,19 @@ export const rk45 = (
     if (accepted + rejected >= maxSteps)
       return Result.fail(new Rk45Error({ reason: "TooManySteps", t }));
     const remaining = Math.abs(t1 - t);
-    const last = h >= remaining;
-    const dt = direction * (last ? remaining : h);
+    const size = Math.min(h, remaining);
+    const dt = direction * size;
     scalars[0] = t;
     scalars[1] = dt;
     dormandPrince(system, y);
-    const error = scalars[4];
-    h = Math.min(maxStep, Math.abs(dt) * stepFactor(error));
-    if (error > 1) {
+    const error = trialError(system, float32);
+    h = Math.min(maxStep, size * stepFactor(error));
+    if (!(error <= 1)) {
       rejected++;
       if (h < minStep) return Result.fail(new Rk45Error({ reason: "StepTooSmall", t }));
       continue;
     }
-    t = last ? t1 : t + dt;
+    t = size === remaining ? t1 : t + dt;
     accepted++;
     accept(y, system);
     if (options.onStep?.(t, y) === false) break;

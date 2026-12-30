@@ -71,7 +71,7 @@ describe("a step allocates nothing of its own", () => {
       y[0] = 1;
       y[1] = 0;
       accepted = succeed(
-        Ode.rk45(y, system, 0, steps * 0.002, { maxStep: 0.002, maxSteps: Infinity }),
+        Ode.rk45(y, system, 0, steps * 0.002, { maxStep: 0.002, maxSteps: 2 * steps }),
       ).accepted;
     });
     assert.isTrue(accepted >= steps);

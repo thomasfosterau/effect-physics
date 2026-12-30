@@ -127,6 +127,111 @@ describe("rk45", () => {
     assert.isTrue(stats.t < 100 && y[1] < 0 && y[1] > -0.5);
   });
 
+  // y' = −1/√y, y(0) = 1 reaches the singularity at t = 2/3.
+  const singular = Ode.make((out, y) => {
+    out[0] = -1 / Math.sqrt(y[0]);
+  }, 1);
+
+  it("leaves the state at the last accepted step before a singularity", () => {
+    const y = [1];
+    let lastTime = 0;
+    let lastValue = 1;
+    const result = Ode.rk45(y, singular, 0, 2, {
+      onStep: (t, state) => {
+        lastTime = t;
+        lastValue = state[0];
+      },
+    });
+    assert.isTrue(Result.isFailure(result));
+    if (Result.isFailure(result)) {
+      assert.strictEqual(result.failure.reason, "StepTooSmall");
+      assert.strictEqual(result.failure.t, lastTime);
+      assert.isTrue(Math.abs(lastTime - 2 / 3) < 1e-4);
+      assert.strictEqual(y[0], lastValue);
+      assert.isTrue(Number.isFinite(y[0]));
+    }
+  });
+
+  it("retries a non-finite trial at one fifth of the step before calling onStep", () => {
+    const y = [1];
+    const stats = succeed(
+      Ode.rk45(y, singular, 0, 1, {
+        initialStep: 1,
+        atol: 1e-4,
+        maxSteps: 2,
+        onStep: () => false,
+      }),
+    );
+    assert.strictEqual(stats.rejected, 1);
+    assert.strictEqual(stats.accepted, 1);
+    assert.strictEqual(stats.t, 0.2);
+    assert.isTrue(Number.isFinite(stats.step));
+    assert.isTrue(Math.abs(y[0] - 0.7 ** (2 / 3)) < 1e-4);
+  });
+
+  it.each([
+    { name: "Float64", initial: Float64Array.of(0, Number.MAX_VALUE), rate: Number.MAX_VALUE },
+    { name: "Float32", initial: new Float32Array(2), rate: 1e39 },
+  ])("rejects $name overflow before changing y or calling onStep", ({ initial, rate }) => {
+    const y = initial.slice();
+    const system = Ode.make((out) => {
+      out[0] = 1;
+      out[1] = rate;
+    }, 2);
+    const result = Ode.rk45(y, system, 0, 1, {
+      initialStep: 1,
+      minStep: 0.5,
+      onStep: () => assert.fail("unexpected accepted step"),
+    });
+    assert.isTrue(Result.isFailure(result));
+    if (Result.isFailure(result)) {
+      assert.strictEqual(result.failure.reason, "StepTooSmall");
+      assert.strictEqual(result.failure.t, 0);
+    }
+    assert.deepStrictEqual(y, initial);
+  });
+
+  it("rejects invalid intervals and options before any callbacks or state changes", () => {
+    const y = [1];
+    const unexpected = () => assert.fail("unexpected callback");
+    const system = Ode.make(unexpected, 1);
+    const invalid = (t0: number, t1: number, options: Ode.Rk45Options = {}) =>
+      assert.throws(
+        () => Ode.rk45(y, system, t0, t1, { ...options, onStep: unexpected }),
+        RangeError,
+      );
+
+    invalid(0, Number.NaN);
+    invalid(-Infinity, 1);
+    invalid(0, 1, { rtol: 0, atol: 0 });
+    for (const value of [-1, Number.NaN, Infinity]) {
+      invalid(0, 1, { rtol: value });
+      invalid(0, 1, { atol: value });
+    }
+    for (const value of [0, -1, Number.NaN, Infinity]) {
+      invalid(0, 1, { initialStep: value });
+      invalid(0, 1, { maxStep: value });
+      invalid(0, 1, { minStep: value });
+      invalid(0, 1, { maxSteps: value });
+    }
+    invalid(0, 1, { maxSteps: 1.5 });
+    assert.deepStrictEqual(y, [1]);
+  });
+
+  it("allows a zero-length interval with the default step sizes", () => {
+    const system = Ode.make(() => assert.fail("unexpected derivative"), 1);
+    const stats = succeed(Ode.rk45([1], system, 3, 3));
+    assert.deepStrictEqual(stats, { t: 3, accepted: 0, rejected: 0, step: 0 });
+  });
+
+  it("allows a purely relative tolerance for an identically zero component", () => {
+    const y = [0, 0];
+    const stats = succeed(Ode.rk45(y, oscillator, 0, 1, { atol: 0 }));
+    assert.strictEqual(stats.t, 1);
+    assert.strictEqual(stats.rejected, 0);
+    assert.deepStrictEqual(y, [0, 0]);
+  });
+
   it("fails when the step it needs shrinks below the minimum", () => {
     // y' = y², y(0) = 1 blows up at t = 1.
     const blowUp = Ode.make((out, y) => {
