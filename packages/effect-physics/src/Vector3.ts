@@ -26,245 +26,320 @@ export const Record = Schema.Struct({ x: Schema.Finite, y: Schema.Finite, z: Sch
 export type Record = typeof Record.Type;
 
 /** A new vector (`f64` unless stated). */
-export const make = (x = 0, y = 0, z = 0, precision: Precision = "f64"): Vector3 => {
+export const make = (xCoord = 0, yCoord = 0, zCoord = 0, precision: Precision = "f64"): Vector3 => {
   const out = alloc(3, precision);
-  out[0] = x;
-  out[1] = y;
-  out[2] = z;
+  out[0] = xCoord;
+  out[1] = yCoord;
+  out[2] = zCoord;
   return out;
 };
 
 /** A new vector with the same components. */
-export const clone = (a: ReadonlyFloats): Vector3 => make(a[0], a[1], a[2]);
+export const clone = (value: ReadonlyFloats): Vector3 => make(value[0], value[1], value[2]);
 
-export const set = (out: Vector3, x: number, y: number, z: number): Vector3 => {
-  out[0] = x;
-  out[1] = y;
-  out[2] = z;
+export const set = (out: Vector3, xCoord: number, yCoord: number, zCoord: number): Vector3 => {
+  out[0] = xCoord;
+  out[1] = yCoord;
+  out[2] = zCoord;
   return out;
 };
 
-export const setScalar = (out: Vector3, s: number): Vector3 => set(out, s, s, s);
+export const setScalar = (out: Vector3, scale: number): Vector3 => set(out, scale, scale, scale);
 
-export const copy = (out: Vector3, a: ReadonlyFloats): Vector3 => set(out, a[0], a[1], a[2]);
+export const copy = (out: Vector3, value: ReadonlyFloats): Vector3 =>
+  set(out, value[0], value[1], value[2]);
 
 /** Reads three components from `array` at `offset`, as from an interleaved buffer. */
 export const fromArray = (out: Vector3, array: ReadonlyFloats, offset = 0): Vector3 =>
   set(out, array[offset], array[offset + 1], array[offset + 2]);
 
 /** Writes the components into `array` at `offset`. */
-export const toArray = <A extends Floats>(a: ReadonlyFloats, array: A, offset = 0): A => {
-  array[offset] = a[0];
-  array[offset + 1] = a[1];
-  array[offset + 2] = a[2];
+export const toArray = <A extends Floats>(value: ReadonlyFloats, array: A, offset = 0): A => {
+  array[offset] = value[0];
+  array[offset + 1] = value[1];
+  array[offset + 2] = value[2];
   return array;
 };
 
-export const toRecord = (a: ReadonlyFloats): Record => ({ x: a[0], y: a[1], z: a[2] });
+export const toRecord = (value: ReadonlyFloats): Record => ({
+  x: value[0],
+  y: value[1],
+  z: value[2],
+});
 
-export const fromRecord = (out: Vector3, r: Record): Vector3 => set(out, r.x, r.y, r.z);
+export const fromRecord = (out: Vector3, result: Record): Vector3 =>
+  set(out, result.x, result.y, result.z);
 
 /** `a + b` (three.js's `addVectors`). */
-export const add = (out: Vector3, a: ReadonlyFloats, b: ReadonlyFloats): Vector3 =>
-  set(out, a[0] + b[0], a[1] + b[1], a[2] + b[2]);
+export const add = (out: Vector3, first: ReadonlyFloats, second: ReadonlyFloats): Vector3 =>
+  set(out, first[0] + second[0], first[1] + second[1], first[2] + second[2]);
 
-export const addScalar = (out: Vector3, a: ReadonlyFloats, s: number): Vector3 =>
-  set(out, a[0] + s, a[1] + s, a[2] + s);
+export const addScalar = (out: Vector3, value: ReadonlyFloats, scale: number): Vector3 =>
+  set(out, value[0] + scale, value[1] + scale, value[2] + scale);
 
 /** `a + b·s`. */
 export const addScaledVector = (
   out: Vector3,
-  a: ReadonlyFloats,
-  b: ReadonlyFloats,
-  s: number,
-): Vector3 => set(out, a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s);
+  first: ReadonlyFloats,
+  second: ReadonlyFloats,
+  scale: number,
+): Vector3 =>
+  set(
+    out,
+    first[0] + second[0] * scale,
+    first[1] + second[1] * scale,
+    first[2] + second[2] * scale,
+  );
 
 /** `a − b` (three.js's `subVectors`). */
-export const sub = (out: Vector3, a: ReadonlyFloats, b: ReadonlyFloats): Vector3 =>
-  set(out, a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+export const sub = (out: Vector3, first: ReadonlyFloats, second: ReadonlyFloats): Vector3 =>
+  set(out, first[0] - second[0], first[1] - second[1], first[2] - second[2]);
 
-export const subScalar = (out: Vector3, a: ReadonlyFloats, s: number): Vector3 =>
-  set(out, a[0] - s, a[1] - s, a[2] - s);
+export const subScalar = (out: Vector3, value: ReadonlyFloats, scale: number): Vector3 =>
+  set(out, value[0] - scale, value[1] - scale, value[2] - scale);
 
 /** Component-wise product (three.js's `multiplyVectors`). */
-export const multiply = (out: Vector3, a: ReadonlyFloats, b: ReadonlyFloats): Vector3 =>
-  set(out, a[0] * b[0], a[1] * b[1], a[2] * b[2]);
+export const multiply = (out: Vector3, first: ReadonlyFloats, second: ReadonlyFloats): Vector3 =>
+  set(out, first[0] * second[0], first[1] * second[1], first[2] * second[2]);
 
-export const multiplyScalar = (out: Vector3, a: ReadonlyFloats, s: number): Vector3 =>
-  set(out, a[0] * s, a[1] * s, a[2] * s);
+export const multiplyScalar = (out: Vector3, value: ReadonlyFloats, scale: number): Vector3 =>
+  set(out, value[0] * scale, value[1] * scale, value[2] * scale);
 
 /** Component-wise quotient. */
-export const divide = (out: Vector3, a: ReadonlyFloats, b: ReadonlyFloats): Vector3 =>
-  set(out, a[0] / b[0], a[1] / b[1], a[2] / b[2]);
+export const divide = (out: Vector3, first: ReadonlyFloats, second: ReadonlyFloats): Vector3 =>
+  set(out, first[0] / second[0], first[1] / second[1], first[2] / second[2]);
 
-export const divideScalar = (out: Vector3, a: ReadonlyFloats, s: number): Vector3 =>
-  multiplyScalar(out, a, 1 / s);
+export const divideScalar = (out: Vector3, value: ReadonlyFloats, scale: number): Vector3 =>
+  multiplyScalar(out, value, 1 / scale);
 
 /** Component-wise minimum. */
-export const min = (out: Vector3, a: ReadonlyFloats, b: ReadonlyFloats): Vector3 =>
-  set(out, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]));
+export const min = (out: Vector3, first: ReadonlyFloats, second: ReadonlyFloats): Vector3 =>
+  set(
+    out,
+    Math.min(first[0], second[0]),
+    Math.min(first[1], second[1]),
+    Math.min(first[2], second[2]),
+  );
 
 /** Component-wise maximum. */
-export const max = (out: Vector3, a: ReadonlyFloats, b: ReadonlyFloats): Vector3 =>
-  set(out, Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2]));
+export const max = (out: Vector3, first: ReadonlyFloats, second: ReadonlyFloats): Vector3 =>
+  set(
+    out,
+    Math.max(first[0], second[0]),
+    Math.max(first[1], second[1]),
+    Math.max(first[2], second[2]),
+  );
 
 /** Each component limited to the matching components of `lo` and `hi`. */
 export const clamp = (
   out: Vector3,
-  a: ReadonlyFloats,
+  value: ReadonlyFloats,
   lo: ReadonlyFloats,
   hi: ReadonlyFloats,
 ): Vector3 =>
   set(
     out,
-    clampScalar_(a[0], lo[0], hi[0]),
-    clampScalar_(a[1], lo[1], hi[1]),
-    clampScalar_(a[2], lo[2], hi[2]),
+    clampScalar_(value[0], lo[0], hi[0]),
+    clampScalar_(value[1], lo[1], hi[1]),
+    clampScalar_(value[2], lo[2], hi[2]),
   );
 
 /** Each component limited to `[lo, hi]`. */
-export const clampScalar = (out: Vector3, a: ReadonlyFloats, lo: number, hi: number): Vector3 =>
-  set(out, clampScalar_(a[0], lo, hi), clampScalar_(a[1], lo, hi), clampScalar_(a[2], lo, hi));
+export const clampScalar = (out: Vector3, value: ReadonlyFloats, lo: number, hi: number): Vector3 =>
+  set(
+    out,
+    clampScalar_(value[0], lo, hi),
+    clampScalar_(value[1], lo, hi),
+    clampScalar_(value[2], lo, hi),
+  );
 
 /** The same direction with its length limited to `[lo, hi]`. */
-export const clampLength = (out: Vector3, a: ReadonlyFloats, lo: number, hi: number): Vector3 => {
-  const l = length(a);
-  return multiplyScalar(out, a, l === 0 ? 1 : clampScalar_(l, lo, hi) / l);
+export const clampLength = (
+  out: Vector3,
+  value: ReadonlyFloats,
+  lo: number,
+  hi: number,
+): Vector3 => {
+  const lengthValue = length(value);
+  return multiplyScalar(
+    out,
+    value,
+    lengthValue === 0 ? 1 : clampScalar_(lengthValue, lo, hi) / lengthValue,
+  );
 };
 
-export const floor = (out: Vector3, a: ReadonlyFloats): Vector3 =>
-  set(out, Math.floor(a[0]), Math.floor(a[1]), Math.floor(a[2]));
+export const floor = (out: Vector3, value: ReadonlyFloats): Vector3 =>
+  set(out, Math.floor(value[0]), Math.floor(value[1]), Math.floor(value[2]));
 
-export const ceil = (out: Vector3, a: ReadonlyFloats): Vector3 =>
-  set(out, Math.ceil(a[0]), Math.ceil(a[1]), Math.ceil(a[2]));
+export const ceil = (out: Vector3, value: ReadonlyFloats): Vector3 =>
+  set(out, Math.ceil(value[0]), Math.ceil(value[1]), Math.ceil(value[2]));
 
-export const round = (out: Vector3, a: ReadonlyFloats): Vector3 =>
-  set(out, Math.round(a[0]), Math.round(a[1]), Math.round(a[2]));
+export const round = (out: Vector3, value: ReadonlyFloats): Vector3 =>
+  set(out, Math.round(value[0]), Math.round(value[1]), Math.round(value[2]));
 
-export const negate = (out: Vector3, a: ReadonlyFloats): Vector3 => set(out, -a[0], -a[1], -a[2]);
+export const negate = (out: Vector3, value: ReadonlyFloats): Vector3 =>
+  set(out, -value[0], -value[1], -value[2]);
 
-export const dot = (a: ReadonlyFloats, b: ReadonlyFloats): number =>
-  a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const dot = (left: ReadonlyFloats, right: ReadonlyFloats): number =>
+  left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
 
-export const lengthSq = (a: ReadonlyFloats): number => dot(a, a);
+export const lengthSq = (value: ReadonlyFloats): number => dot(value, value);
 
-export const length = (a: ReadonlyFloats): number => Math.sqrt(lengthSq(a));
+export const length = (value: ReadonlyFloats): number => Math.sqrt(lengthSq(value));
 
-export const manhattanLength = (a: ReadonlyFloats): number =>
-  Math.abs(a[0]) + Math.abs(a[1]) + Math.abs(a[2]);
+export const manhattanLength = (value: ReadonlyFloats): number =>
+  Math.abs(value[0]) + Math.abs(value[1]) + Math.abs(value[2]);
 
-/** The unit vector in the direction of `a`, or zero when `a` is zero. */
-export const normalize = (out: Vector3, a: ReadonlyFloats): Vector3 =>
-  divideScalar(out, a, length(a) || 1);
+/** The unit vector in the direction of `value`, or zero when `value` is zero. */
+export const normalize = (out: Vector3, value: ReadonlyFloats): Vector3 =>
+  divideScalar(out, value, length(value) || 1);
 
-/** The direction of `a` with length `l`. */
-export const setLength = (out: Vector3, a: ReadonlyFloats, l: number): Vector3 =>
-  multiplyScalar(normalize(out, a), out, l);
+/** The direction of `value` with length `amount`. */
+export const setLength = (out: Vector3, value: ReadonlyFloats, amount: number): Vector3 =>
+  multiplyScalar(normalize(out, value), out, amount);
 
-/** The point a fraction `t` of the way from `a` to `b` (three.js's `lerpVectors`). */
-export const lerp = (out: Vector3, a: ReadonlyFloats, b: ReadonlyFloats, t: number): Vector3 =>
-  set(out, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
+/** The point a fraction `time` of the way from `first` to `second` (three.js's `lerpVectors`). */
+export const lerp = (
+  out: Vector3,
+  first: ReadonlyFloats,
+  second: ReadonlyFloats,
+  time: number,
+): Vector3 =>
+  set(
+    out,
+    first[0] + (second[0] - first[0]) * time,
+    first[1] + (second[1] - first[1]) * time,
+    first[2] + (second[2] - first[2]) * time,
+  );
 
 /** `a × b` (three.js's `crossVectors`). */
-export const cross = (out: Vector3, a: ReadonlyFloats, b: ReadonlyFloats): Vector3 => {
-  const ax = a[0],
-    ay = a[1],
-    az = a[2];
-  const bx = b[0],
-    by = b[1],
-    bz = b[2];
+export const cross = (out: Vector3, first: ReadonlyFloats, second: ReadonlyFloats): Vector3 => {
+  const ax = first[0],
+    ay = first[1],
+    az = first[2];
+  const bx = second[0],
+    by = second[1],
+    bz = second[2];
   return set(out, ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx);
 };
 
-/** The part of `a` along `b`. */
-export const projectOnVector = (out: Vector3, a: ReadonlyFloats, b: ReadonlyFloats): Vector3 => {
-  const d = lengthSq(b);
-  return d === 0 ? set(out, 0, 0, 0) : multiplyScalar(out, b, dot(a, b) / d);
+/** The part of `first` along `second`. */
+export const projectOnVector = (
+  out: Vector3,
+  first: ReadonlyFloats,
+  second: ReadonlyFloats,
+): Vector3 => {
+  const lengthSqValue = lengthSq(second);
+  return lengthSqValue === 0
+    ? set(out, 0, 0, 0)
+    : multiplyScalar(out, second, dot(first, second) / lengthSqValue);
 };
 
-/** The part of `a` in the plane with the given unit normal. */
-export const projectOnPlane = (out: Vector3, a: ReadonlyFloats, normal: ReadonlyFloats): Vector3 =>
-  addScaledVector(out, a, normal, -dot(a, normal));
+/** The part of `value` in the plane with the given unit normal. */
+export const projectOnPlane = (
+  out: Vector3,
+  value: ReadonlyFloats,
+  normal: ReadonlyFloats,
+): Vector3 => addScaledVector(out, value, normal, -dot(value, normal));
 
-/** `a` reflected off the plane with the given unit normal. */
-export const reflect = (out: Vector3, a: ReadonlyFloats, normal: ReadonlyFloats): Vector3 =>
-  addScaledVector(out, a, normal, -2 * dot(a, normal));
+/** `value` reflected off the plane with the given unit normal. */
+export const reflect = (out: Vector3, value: ReadonlyFloats, normal: ReadonlyFloats): Vector3 =>
+  addScaledVector(out, value, normal, -2 * dot(value, normal));
 
-/** The angle between `a` and `b`, in radians; π/2 when either is zero. */
-export const angleTo = (a: ReadonlyFloats, b: ReadonlyFloats): number => {
-  const d = Math.sqrt(lengthSq(a) * lengthSq(b));
-  return d === 0 ? Math.PI / 2 : Math.acos(clampScalar_(dot(a, b) / d, -1, 1));
+/** The angle between `left` and `right`, in radians; π/2 when either is zero. */
+export const angleTo = (left: ReadonlyFloats, right: ReadonlyFloats): number => {
+  const root = Math.sqrt(lengthSq(left) * lengthSq(right));
+  return root === 0 ? Math.PI / 2 : Math.acos(clampScalar_(dot(left, right) / root, -1, 1));
 };
 
-export const distanceToSquared = (a: ReadonlyFloats, b: ReadonlyFloats): number => {
-  const dx = a[0] - b[0],
-    dy = a[1] - b[1],
-    dz = a[2] - b[2];
+export const distanceToSquared = (left: ReadonlyFloats, right: ReadonlyFloats): number => {
+  const dx = left[0] - right[0],
+    dy = left[1] - right[1],
+    dz = left[2] - right[2];
   return dx * dx + dy * dy + dz * dz;
 };
 
-export const distanceTo = (a: ReadonlyFloats, b: ReadonlyFloats): number =>
-  Math.sqrt(distanceToSquared(a, b));
+export const distanceTo = (left: ReadonlyFloats, right: ReadonlyFloats): number =>
+  Math.sqrt(distanceToSquared(left, right));
 
-export const manhattanDistanceTo = (a: ReadonlyFloats, b: ReadonlyFloats): number =>
-  Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+export const manhattanDistanceTo = (left: ReadonlyFloats, right: ReadonlyFloats): number =>
+  Math.abs(left[0] - right[0]) + Math.abs(left[1] - right[1]) + Math.abs(left[2] - right[2]);
 
 /** `m·a` for a column-major 3×3 matrix. */
-export const applyMatrix3 = (out: Vector3, a: ReadonlyFloats, m: ReadonlyFloats): Vector3 => {
-  const x = a[0],
-    y = a[1],
-    z = a[2];
+export const applyMatrix3 = (
+  out: Vector3,
+  value: ReadonlyFloats,
+  matrix: ReadonlyFloats,
+): Vector3 => {
+  const xCoord = value[0],
+    yCoord = value[1],
+    zCoord = value[2];
   return set(
     out,
-    m[0] * x + m[3] * y + m[6] * z,
-    m[1] * x + m[4] * y + m[7] * z,
-    m[2] * x + m[5] * y + m[8] * z,
+    matrix[0] * xCoord + matrix[3] * yCoord + matrix[6] * zCoord,
+    matrix[1] * xCoord + matrix[4] * yCoord + matrix[7] * zCoord,
+    matrix[2] * xCoord + matrix[5] * yCoord + matrix[8] * zCoord,
   );
 };
 
 /** A normal transformed by a normal matrix, then normalised. */
-export const applyNormalMatrix = (out: Vector3, a: ReadonlyFloats, m: ReadonlyFloats): Vector3 =>
-  normalize(out, applyMatrix3(out, a, m));
+export const applyNormalMatrix = (
+  out: Vector3,
+  value: ReadonlyFloats,
+  matrix: ReadonlyFloats,
+): Vector3 => normalize(out, applyMatrix3(out, value, matrix));
 
-/** `a` as a point through a column-major 4×4 matrix: with translation and the perspective divide. */
-export const applyMatrix4 = (out: Vector3, a: ReadonlyFloats, m: ReadonlyFloats): Vector3 => {
-  const x = a[0],
-    y = a[1],
-    z = a[2];
-  const w = 1 / (m[3] * x + m[7] * y + m[11] * z + m[15]);
+/** `value` as a point through a column-major 4×4 matrix: with translation and the perspective divide. */
+export const applyMatrix4 = (
+  out: Vector3,
+  value: ReadonlyFloats,
+  matrix: ReadonlyFloats,
+): Vector3 => {
+  const xCoord = value[0],
+    yCoord = value[1],
+    zCoord = value[2];
+  const quotient = 1 / (matrix[3] * xCoord + matrix[7] * yCoord + matrix[11] * zCoord + matrix[15]);
   return set(
     out,
-    (m[0] * x + m[4] * y + m[8] * z + m[12]) * w,
-    (m[1] * x + m[5] * y + m[9] * z + m[13]) * w,
-    (m[2] * x + m[6] * y + m[10] * z + m[14]) * w,
+    (matrix[0] * xCoord + matrix[4] * yCoord + matrix[8] * zCoord + matrix[12]) * quotient,
+    (matrix[1] * xCoord + matrix[5] * yCoord + matrix[9] * zCoord + matrix[13]) * quotient,
+    (matrix[2] * xCoord + matrix[6] * yCoord + matrix[10] * zCoord + matrix[14]) * quotient,
   );
 };
 
-/** `a` as a direction through a 4×4 matrix: no translation, then normalised. */
-export const transformDirection = (out: Vector3, a: ReadonlyFloats, m: ReadonlyFloats): Vector3 => {
-  const x = a[0],
-    y = a[1],
-    z = a[2];
+/** `value` as a direction through a 4×4 matrix: no translation, then normalised. */
+export const transformDirection = (
+  out: Vector3,
+  value: ReadonlyFloats,
+  matrix: ReadonlyFloats,
+): Vector3 => {
+  const xCoord = value[0],
+    yCoord = value[1],
+    zCoord = value[2];
   return normalize(
     out,
     set(
       out,
-      m[0] * x + m[4] * y + m[8] * z,
-      m[1] * x + m[5] * y + m[9] * z,
-      m[2] * x + m[6] * y + m[10] * z,
+      matrix[0] * xCoord + matrix[4] * yCoord + matrix[8] * zCoord,
+      matrix[1] * xCoord + matrix[5] * yCoord + matrix[9] * zCoord,
+      matrix[2] * xCoord + matrix[6] * yCoord + matrix[10] * zCoord,
     ),
   );
 };
 
-/** `a` rotated by the unit quaternion `q` (`[x, y, z, w]`). */
-export const applyQuaternion = (out: Vector3, a: ReadonlyFloats, q: ReadonlyFloats): Vector3 => {
-  const vx = a[0],
-    vy = a[1],
-    vz = a[2];
-  const qx = q[0],
-    qy = q[1],
-    qz = q[2],
-    qw = q[3];
+/** `value` rotated by the unit quaternion `quaternion` (`[x, y, z, w]`). */
+export const applyQuaternion = (
+  out: Vector3,
+  value: ReadonlyFloats,
+  quaternion: ReadonlyFloats,
+): Vector3 => {
+  const vx = value[0],
+    vy = value[1],
+    vz = value[2];
+  const qx = quaternion[0],
+    qy = quaternion[1],
+    qz = quaternion[2],
+    qw = quaternion[3];
   // t = 2(q.xyz × v); v' = v + w·t + q.xyz × t
   const tx = 2 * (qy * vz - qz * vy);
   const ty = 2 * (qz * vx - qx * vz);
@@ -279,37 +354,37 @@ export const applyQuaternion = (out: Vector3, a: ReadonlyFloats, q: ReadonlyFloa
 
 const _q = Quaternion.make();
 
-/** `a` rotated `angle` radians about the unit `axis`. */
+/** `value` rotated `angle` radians about the unit `axis`. */
 export const applyAxisAngle = (
   out: Vector3,
-  a: ReadonlyFloats,
+  value: ReadonlyFloats,
   axis: ReadonlyFloats,
   angle: number,
-): Vector3 => applyQuaternion(out, a, Quaternion.setFromAxisAngle(_q, axis, angle));
+): Vector3 => applyQuaternion(out, value, Quaternion.setFromAxisAngle(_q, axis, angle));
 
-/** `a` rotated by Euler angles `e` (`[x, y, z]`) applied in `order`. */
+/** `value` rotated by Euler angles `elements` (`[x, y, z]`) applied in `order`. */
 export const applyEuler = (
   out: Vector3,
-  a: ReadonlyFloats,
-  e: ReadonlyFloats,
+  value: ReadonlyFloats,
+  elements: ReadonlyFloats,
   order: EulerOrder = "XYZ",
-): Vector3 => applyQuaternion(out, a, Quaternion.setFromEuler(_q, e, order));
+): Vector3 => applyQuaternion(out, value, Quaternion.setFromEuler(_q, elements, order));
 
 /** From world space to normalised device coordinates, given a camera's view (world-inverse) and projection matrices. */
 export const project = (
   out: Vector3,
-  a: ReadonlyFloats,
+  value: ReadonlyFloats,
   view: ReadonlyFloats,
   projection: ReadonlyFloats,
-): Vector3 => applyMatrix4(out, applyMatrix4(out, a, view), projection);
+): Vector3 => applyMatrix4(out, applyMatrix4(out, value, view), projection);
 
 /** From normalised device coordinates back to world space, given the inverse projection and the camera's world matrix. */
 export const unproject = (
   out: Vector3,
-  a: ReadonlyFloats,
+  value: ReadonlyFloats,
   projectionInverse: ReadonlyFloats,
   world: ReadonlyFloats,
-): Vector3 => applyMatrix4(out, applyMatrix4(out, a, projectionInverse), world);
+): Vector3 => applyMatrix4(out, applyMatrix4(out, value, projectionInverse), world);
 
 /** From spherical coordinates: `phi` from +y, `theta` around +y from +z. */
 export const setFromSpherical = (
@@ -318,35 +393,44 @@ export const setFromSpherical = (
   phi: number,
   theta: number,
 ): Vector3 => {
-  const r = Math.sin(phi) * radius;
-  return set(out, r * Math.sin(theta), Math.cos(phi) * radius, r * Math.cos(theta));
+  const product = Math.sin(phi) * radius;
+  return set(out, product * Math.sin(theta), Math.cos(phi) * radius, product * Math.cos(theta));
 };
 
 /** The translation of a 4×4 matrix. */
-export const setFromMatrixPosition = (out: Vector3, m: ReadonlyFloats): Vector3 =>
-  set(out, m[12], m[13], m[14]);
+export const setFromMatrixPosition = (out: Vector3, matrix: ReadonlyFloats): Vector3 =>
+  set(out, matrix[12], matrix[13], matrix[14]);
 
 /** Column `index` (0–3) of a 4×4 matrix. */
-export const setFromMatrixColumn = (out: Vector3, m: ReadonlyFloats, index: number): Vector3 =>
-  fromArray(out, m, index * 4);
+export const setFromMatrixColumn = (out: Vector3, matrix: ReadonlyFloats, index: number): Vector3 =>
+  fromArray(out, matrix, index * 4);
 
 /** Column `index` (0–2) of a 3×3 matrix. */
-export const setFromMatrix3Column = (out: Vector3, m: ReadonlyFloats, index: number): Vector3 =>
-  fromArray(out, m, index * 3);
+export const setFromMatrix3Column = (
+  out: Vector3,
+  matrix: ReadonlyFloats,
+  index: number,
+): Vector3 => fromArray(out, matrix, index * 3);
 
 /** The scale along each axis of a 4×4 matrix: the lengths of its first three columns. */
-export const setFromMatrixScale = (out: Vector3, m: ReadonlyFloats): Vector3 =>
-  set(out, hypot3(m[0], m[1], m[2]), hypot3(m[4], m[5], m[6]), hypot3(m[8], m[9], m[10]));
+export const setFromMatrixScale = (out: Vector3, matrix: ReadonlyFloats): Vector3 =>
+  set(
+    out,
+    hypot3(matrix[0], matrix[1], matrix[2]),
+    hypot3(matrix[4], matrix[5], matrix[6]),
+    hypot3(matrix[8], matrix[9], matrix[10]),
+  );
 
 /** Exact equality of the three components. */
-export const equals = (a: ReadonlyFloats, b: ReadonlyFloats): boolean => equalsN(a, b, 3);
+export const equals = (left: ReadonlyFloats, right: ReadonlyFloats): boolean =>
+  equalsN(left, right, 3);
 
 /** Whether every component differs by at most `epsilon`. */
 export const approximatelyEquals = (
-  a: ReadonlyFloats,
-  b: ReadonlyFloats,
+  first: ReadonlyFloats,
+  second: ReadonlyFloats,
   epsilon = 1e-9,
 ): boolean =>
-  Math.abs(a[0] - b[0]) <= epsilon &&
-  Math.abs(a[1] - b[1]) <= epsilon &&
-  Math.abs(a[2] - b[2]) <= epsilon;
+  Math.abs(first[0] - second[0]) <= epsilon &&
+  Math.abs(first[1] - second[1]) <= epsilon &&
+  Math.abs(first[2] - second[2]) <= epsilon;

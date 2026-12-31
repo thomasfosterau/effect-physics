@@ -16,13 +16,13 @@ export interface V3 {
 /** Piecewise-linear through [x, y] rows (x ascending), held flat past the ends. */
 const table =
   (rows: ReadonlyArray<readonly [number, number]>) =>
-  (x: number): number => {
-    if (x <= rows[0][0]) return rows[0][1];
-    for (let i = 1; i < rows.length; i++) {
-      const [x1, y1] = rows[i];
-      if (x <= x1) {
-        const [x0, y0] = rows[i - 1];
-        return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+  (xCoord: number): number => {
+    if (xCoord <= rows[0][0]) return rows[0][1];
+    for (let index = 1; index < rows.length; index++) {
+      const [x1, y1] = rows[index];
+      if (xCoord <= x1) {
+        const [x0, y0] = rows[index - 1];
+        return y0 + ((y1 - y0) * (xCoord - x0)) / (x1 - x0);
       }
     }
     return rows[rows.length - 1][1];
@@ -249,37 +249,37 @@ export interface FootEvent {
   readonly twist: number;
 }
 
-const G = 9.81;
+const gradient = 9.81;
 /** The furthest a foot is dragged over the ground before it lifts, metres. */
 const MAX_DRAG = 0.35;
-const frac = (x: number) => x - Math.floor(x);
-const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
-const smooth = (x: number) => {
-  const t = clamp01(x);
-  return t * t * (3 - 2 * t);
+const frac = (xCoord: number) => xCoord - Math.floor(xCoord);
+const clamp01 = (xCoord: number) => (xCoord < 0 ? 0 : xCoord > 1 ? 1 : xCoord);
+const smooth = (xCoord: number) => {
+  const clamp01Value = clamp01(xCoord);
+  return clamp01Value * clamp01Value * (3 - 2 * clamp01Value);
 };
 /** The angle a − b, wrapped to (−π, π]. */
-export const angleDiff = (a: number, b: number) => {
-  let d = (a - b) % (2 * Math.PI);
-  if (d > Math.PI) d -= 2 * Math.PI;
-  if (d <= -Math.PI) d += 2 * Math.PI;
-  return d;
+export const angleDiff = (left: number, right: number) => {
+  let remainder = (left - right) % (2 * Math.PI);
+  if (remainder > Math.PI) remainder -= 2 * Math.PI;
+  if (remainder <= -Math.PI) remainder += 2 * Math.PI;
+  return remainder;
 };
 
-const newFoot = (g: Goal, t: number): Foot => ({
-  planted: g.down,
-  at: { x: g.at.x, z: g.at.z },
-  heading: g.heading,
-  since: t,
+const newFoot = (goal: Goal, time: number): Foot => ({
+  planted: goal.down,
+  at: { x: goal.at.x, z: goal.at.z },
+  heading: goal.heading,
+  since: time,
   slip: 0,
   twist: 0,
   lift: { x: 0, y: 0, z: 0, heading: 0 },
   liftRel: { x: 0, z: 0 },
-  swingStart: t,
+  swingStart: time,
   swingTime: 0,
   step: false,
-  target: { x: g.at.x, y: g.down ? 0 : g.at.y, z: g.at.z },
-  targetHeading: g.heading,
+  target: { x: goal.at.x, y: goal.down ? 0 : goal.at.y, z: goal.at.z },
+  targetHeading: goal.heading,
   heelRise: 0,
 });
 
@@ -297,36 +297,36 @@ export const newWalker = (body: BodySample, goals: readonly [Goal, Goal]): Walke
 });
 
 /** Start again where the animation has the feet (a cut, a teleport). */
-export const resetWalker = (w: Walker, body: BodySample, goals: readonly [Goal, Goal]) => {
-  Object.assign(w, newWalker(body, goals));
+export const resetWalker = (walker: Walker, body: BodySample, goals: readonly [Goal, Goal]) => {
+  Object.assign(walker, newWalker(body, goals));
 };
 
 /** A cycle point (0..1) of foot `i`: 0 is touchdown. */
-export const cycleOf = (w: Walker, i: 0 | 1) => frac(w.phase - i * 0.5);
+export const cycleOf = (walker: Walker, index: 0 | 1) => frac(walker.phase - index * 0.5);
 
 /**
  * Take in where the body is now: velocity, speed and, in Gait mode, how far
  * through the stride. Returns false if the body jumped (teleported) and the
  * walker should be reset.
  */
-export const moveBody = (w: Walker, body: BodySample, mode: Mode): boolean => {
-  const dt = body.t - w.t;
-  const dx = body.x - w.x;
-  const dz = body.z - w.z;
-  w.t = body.t;
-  w.x = body.x;
-  w.z = body.z;
-  w.heading = body.heading;
+export const moveBody = (walker: Walker, body: BodySample, mode: Mode): boolean => {
+  const dt = body.t - walker.t;
+  const dx = body.x - walker.x;
+  const dz = body.z - walker.z;
+  walker.t = body.t;
+  walker.x = body.x;
+  walker.z = body.z;
+  walker.heading = body.heading;
   if (dt <= 0) return true;
   if (dt > 0.5 || Math.hypot(dx, dz) > Math.max(1.5, 14 * dt)) return false;
   // Smoothed over about a tenth of a second: frame times jitter.
-  const k = 1 - Math.exp(-dt / 0.06);
-  w.vx += (dx / dt - w.vx) * k;
-  w.vz += (dz / dt - w.vz) * k;
-  w.speed = Math.hypot(w.vx, w.vz);
-  if (mode === "Gait" && w.mode !== "Gait") enterGait(w);
-  w.mode = mode;
-  if (mode === "Gait") w.phase += cadenceAt(w.speed) * dt;
+  const difference = 1 - Math.exp(-dt / 0.06);
+  walker.vx += (dx / dt - walker.vx) * difference;
+  walker.vz += (dz / dt - walker.vz) * difference;
+  walker.speed = Math.hypot(walker.vx, walker.vz);
+  if (mode === "Gait" && walker.mode !== "Gait") enterGait(walker);
+  walker.mode = mode;
+  if (mode === "Gait") walker.phase += cadenceAt(walker.speed) * dt;
   return true;
 };
 
@@ -334,32 +334,32 @@ export const moveBody = (w: Walker, body: BodySample, mode: Mode): boolean => {
  * Into a stride from standing: the foot further behind (along the way the
  * body is going) lifts first.
  */
-const enterGait = (w: Walker) => {
-  const ux = w.speed > 1e-3 ? w.vx / w.speed : Math.sin(w.heading);
-  const uz = w.speed > 1e-3 ? w.vz / w.speed : Math.cos(w.heading);
-  const along = (f: Foot) => (f.target.x - w.x) * ux + (f.target.z - w.z) * uz;
-  const back: 0 | 1 = along(w.feet[0]) <= along(w.feet[1]) ? 0 : 1;
-  const duty = dutyAt(w.speed);
+const enterGait = (walker: Walker) => {
+  const ux = walker.speed > 1e-3 ? walker.vx / walker.speed : Math.sin(walker.heading);
+  const uz = walker.speed > 1e-3 ? walker.vz / walker.speed : Math.cos(walker.heading);
+  const along = (foot: Foot) => (foot.target.x - walker.x) * ux + (foot.target.z - walker.z) * uz;
+  const back: 0 | 1 = along(walker.feet[0]) <= along(walker.feet[1]) ? 0 : 1;
+  const duty = dutyAt(walker.speed);
   // Foot `back` is at the end of its stance: its cycle point is the duty factor.
-  w.phase = duty + back * 0.5 - 1e-6;
-  w.feet[0].step = false;
-  w.feet[1].step = false;
+  walker.phase = duty + back * 0.5 - 1e-6;
+  walker.feet[0].step = false;
+  walker.feet[1].step = false;
 };
 
-/** Where foot `i` lands relative to the body as it lands (Gait mode), and its heading: into `out`. */
-const landingOf = (w: Walker, i: 0 | 1, s: Settings, out: Landing): Landing => {
-  const speed = w.speed;
-  const ux = speed > 1e-3 ? w.vx / speed : Math.sin(w.heading);
-  const uz = speed > 1e-3 ? w.vz / speed : Math.cos(w.heading);
+/** Where foot `index` lands relative to the body as it lands (Gait mode), and its heading: into `out`. */
+const landingOf = (walker: Walker, index: 0 | 1, settings: Settings, out: Landing): Landing => {
+  const speed = walker.speed;
+  const ux = speed > 1e-3 ? walker.vx / speed : Math.sin(walker.heading);
+  const uz = speed > 1e-3 ? walker.vz / speed : Math.cos(walker.heading);
   // Ahead of the hip by about half the distance the body covers while the foot is down.
   // (A little under half: the body is over the foot a little before mid-stance, the leg pushing off behind.)
   const ahead = speed * contactTimeAt(speed) * 0.42;
   // Running feet land nearer the body's line than walking feet.
-  const width = s.halfWidth * (speed > 2.1 ? 0.55 : 1) * (i === 0 ? -1 : 1);
+  const width = settings.halfWidth * (speed > 2.1 ? 0.55 : 1) * (index === 0 ? -1 : 1);
   // The body's right, for heading h, is (−cos h, sin h): forward is (sin h, cos h).
-  out.x = ux * ahead - Math.cos(w.heading) * width;
-  out.z = uz * ahead + Math.sin(w.heading) * width;
-  out.heading = w.heading + (i === 0 ? s.toeOut : -s.toeOut);
+  out.x = ux * ahead - Math.cos(walker.heading) * width;
+  out.z = uz * ahead + Math.sin(walker.heading) * width;
+  out.heading = walker.heading + (index === 0 ? settings.toeOut : -settings.toeOut);
   return out;
 };
 interface Landing {
@@ -369,68 +369,76 @@ interface Landing {
 }
 const landing: Landing = { x: 0, z: 0, heading: 0 };
 
-const lerpAngle = (a: number, b: number, k: number) => a + angleDiff(b, a) * k;
+const lerpAngle = (first: number, second: number, position: number) =>
+  first + angleDiff(second, first) * position;
 
-const liftFoot = (f: Foot, g: Goal, t: number, w: Walker, i: 0 | 1, out: FootEvent[]) => {
+const liftFoot = (
+  foot: Foot,
+  goal: Goal,
+  time: number,
+  walker: Walker,
+  index: 0 | 1,
+  out: FootEvent[],
+) => {
   out.push({
     contact: "Up",
-    foot: i,
-    x: f.at.x,
-    z: f.at.z,
-    heading: f.heading,
-    t,
-    speed: w.speed,
-    kind: f.step ? "Step" : w.mode === "Gait" ? kindAt(w.speed) : "Step",
+    foot: index,
+    x: foot.at.x,
+    z: foot.at.z,
+    heading: foot.heading,
+    t: time,
+    speed: walker.speed,
+    kind: foot.step ? "Step" : walker.mode === "Gait" ? kindAt(walker.speed) : "Step",
     vertical: 0,
     fx: 0,
     fz: 0,
-    slip: f.slip,
-    twist: f.twist,
+    slip: foot.slip,
+    twist: foot.twist,
   });
-  f.planted = false;
-  f.liftRel.x = f.target.x - w.x;
-  f.liftRel.z = f.target.z - w.z;
-  f.lift.x = f.target.x - g.at.x;
-  f.lift.y = f.target.y - g.at.y;
-  f.lift.z = f.target.z - g.at.z;
-  f.lift.heading = angleDiff(f.targetHeading, g.heading);
-  f.swingStart = t;
-  f.heelRise = 0;
+  foot.planted = false;
+  foot.liftRel.x = foot.target.x - walker.x;
+  foot.liftRel.z = foot.target.z - walker.z;
+  foot.lift.x = foot.target.x - goal.at.x;
+  foot.lift.y = foot.target.y - goal.at.y;
+  foot.lift.z = foot.target.z - goal.at.z;
+  foot.lift.heading = angleDiff(foot.targetHeading, goal.heading);
+  foot.swingStart = time;
+  foot.heelRise = 0;
 };
 
 const plantFoot = (
-  f: Foot,
-  x: number,
-  z: number,
+  foot: Foot,
+  xCoord: number,
+  zCoord: number,
   heading: number,
-  t: number,
-  w: Walker,
-  i: 0 | 1,
-  s: Settings,
+  time: number,
+  walker: Walker,
+  index: 0 | 1,
+  settings: Settings,
   out: FootEvent[],
 ) => {
-  const kind: GaitKind = f.step || w.mode === "Free" ? "Step" : kindAt(w.speed);
-  const weight = s.mass * G;
-  const vertical = weight * (kind === "Step" ? 1.1 : verticalLoadAt(w.speed));
-  const brake = weight * (kind === "Step" ? 0.1 : brakingLoadAt(w.speed));
+  const kind: GaitKind = foot.step || walker.mode === "Free" ? "Step" : kindAt(walker.speed);
+  const weight = settings.mass * gradient;
+  const vertical = weight * (kind === "Step" ? 1.1 : verticalLoadAt(walker.speed));
+  const brake = weight * (kind === "Step" ? 0.1 : brakingLoadAt(walker.speed));
   // The ground pushes the foot back against the way the body goes; the foot pushes the ground forward.
-  const ux = w.speed > 1e-3 ? w.vx / w.speed : 0;
-  const uz = w.speed > 1e-3 ? w.vz / w.speed : 0;
-  f.planted = true;
-  f.at.x = x;
-  f.at.z = z;
-  f.heading = heading;
-  f.since = t;
-  f.slip = 0;
-  f.twist = 0;
+  const ux = walker.speed > 1e-3 ? walker.vx / walker.speed : 0;
+  const uz = walker.speed > 1e-3 ? walker.vz / walker.speed : 0;
+  foot.planted = true;
+  foot.at.x = xCoord;
+  foot.at.z = zCoord;
+  foot.heading = heading;
+  foot.since = time;
+  foot.slip = 0;
+  foot.twist = 0;
   out.push({
     contact: "Down",
-    foot: i,
-    x,
-    z,
+    foot: index,
+    x: xCoord,
+    z: zCoord,
     heading,
-    t,
-    speed: w.speed,
+    t: time,
+    speed: walker.speed,
     kind,
     vertical,
     fx: ux * brake,
@@ -438,67 +446,103 @@ const plantFoot = (
     slip: 0,
     twist: 0,
   });
-  f.step = false;
+  foot.step = false;
 };
 
 /**
  * Both feet off the ground (a leap, a bound): each planted foot lifts, and
  * lands again when the animation next puts it down (Free mode).
  */
-export const takeOff = (w: Walker, goals: readonly [Goal, Goal], out: FootEvent[]): void => {
-  for (const i of [0, 1] as const) {
-    const f = w.feet[i];
-    if (f.planted) liftFoot(f, goals[i], w.t, w, i, out);
-    f.swingTime = 0;
-    f.step = false;
-    f.target.x = goals[i].at.x;
-    f.target.y = goals[i].at.y;
-    f.target.z = goals[i].at.z;
-    f.targetHeading = goals[i].heading;
+export const takeOff = (walker: Walker, goals: readonly [Goal, Goal], out: FootEvent[]): void => {
+  for (const index of [0, 1] as const) {
+    const feetEntry = walker.feet[index];
+    if (feetEntry.planted) liftFoot(feetEntry, goals[index], walker.t, walker, index, out);
+    feetEntry.swingTime = 0;
+    feetEntry.step = false;
+    feetEntry.target.x = goals[index].at.x;
+    feetEntry.target.y = goals[index].at.y;
+    feetEntry.target.z = goals[index].at.z;
+    feetEntry.targetHeading = goals[index].heading;
   }
 };
 
 /** A foot in `Gait` mode: the phase decides stance and swing. */
-const stepGait = (w: Walker, i: 0 | 1, g: Goal, s: Settings, out: FootEvent[]) => {
-  const f = w.feet[i];
-  const duty = dutyAt(w.speed);
-  let c = cycleOf(w, i);
-  if (f.planted && c < duty && Math.hypot(f.at.x - w.x, f.at.z - w.z) > s.legLength * 0.65) {
+const stepGait = (
+  walker: Walker,
+  index: 0 | 1,
+  goal: Goal,
+  settings: Settings,
+  out: FootEvent[],
+) => {
+  const feetEntry = walker.feet[index];
+  const duty = dutyAt(walker.speed);
+  let cycleOfValue = cycleOf(walker, index);
+  if (
+    feetEntry.planted &&
+    cycleOfValue < duty &&
+    Math.hypot(feetEntry.at.x - walker.x, feetEntry.at.z - walker.z) > settings.legLength * 0.65
+  ) {
     // Left behind (the body sped up faster than the stride): this foot's stance ends now.
-    w.phase += duty - c;
-    c = duty;
+    walker.phase += duty - cycleOfValue;
+    cycleOfValue = duty;
   }
-  const inStance = c < duty;
-  if (f.planted && !inStance) liftFoot(f, g, w.t, w, i, out);
-  if (!f.planted && !inStance) {
-    const swing = clamp01((c - duty) / (1 - duty));
-    swingStride(f, g, w, i, swing, (1 - duty) / cadenceAt(w.speed), s);
+  const inStance = cycleOfValue < duty;
+  if (feetEntry.planted && !inStance) liftFoot(feetEntry, goal, walker.t, walker, index, out);
+  if (!feetEntry.planted && !inStance) {
+    const swing = clamp01((cycleOfValue - duty) / (1 - duty));
+    swingStride(
+      feetEntry,
+      goal,
+      walker,
+      index,
+      swing,
+      (1 - duty) / cadenceAt(walker.speed),
+      settings,
+    );
     return;
   }
   // Touchdown: where it was drawn coming in to land.
-  if (!f.planted) plantFoot(f, f.target.x, f.target.z, f.targetHeading, w.t, w, i, s, out);
-  holdPlanted(f, w, i, s);
+  if (!feetEntry.planted)
+    plantFoot(
+      feetEntry,
+      feetEntry.target.x,
+      feetEntry.target.z,
+      feetEntry.targetHeading,
+      walker.t,
+      walker,
+      index,
+      settings,
+      out,
+    );
+  holdPlanted(feetEntry, walker, index, settings);
   // Toe-off: the heel rises over the last part of stance, the foot pivoting on its ball.
-  f.heelRise = heelRiseAt(w.speed) * smooth((c / duty - 0.55) / 0.45);
+  feetEntry.heelRise = heelRiseAt(walker.speed) * smooth((cycleOfValue / duty - 0.55) / 0.45);
 };
 
 /**
  * Whether a planted foot the animation has moved on from can stay down:
- * within reach, or dragged a little after the body. Drags `f` if so.
+ * within reach, or dragged a little after the body. Drags `foot` if so.
  */
-const canHold = (w: Walker, f: Foot, g: Goal, far: number, s: Settings, otherDown: boolean) => {
-  const drag = otherDown ? s.reach : s.dragReach;
+const canHold = (
+  walker: Walker,
+  foot: Foot,
+  goal: Goal,
+  far: number,
+  settings: Settings,
+  otherDown: boolean,
+) => {
+  const drag = otherDown ? settings.reach : settings.dragReach;
   // (Only once the body has gone far enough past it that the leg couldn't hold it.)
-  const behind = Math.hypot(f.at.x - w.x, f.at.z - w.z) > s.legLength * 0.6;
+  const behind = Math.hypot(foot.at.x - walker.x, foot.at.z - walker.z) > settings.legLength * 0.6;
   const excess = far - drag;
   if (excess <= 0 || !behind) return true;
   // A drag is a slide (as far as the body moves in a frame or two), not a jump, and only so long.
-  if (excess >= 0.05 + w.speed * 0.04 || f.slip + excess > MAX_DRAG) return false;
+  if (excess >= 0.05 + walker.speed * 0.04 || foot.slip + excess > MAX_DRAG) return false;
   // Can't step (the other foot is up): the body drags it, as a thrower's or kicker's back foot is
   // dragged through the last stride. It slides over the ground to stay near the animation's.
-  f.at.x += ((g.at.x - f.at.x) * excess) / far;
-  f.at.z += ((g.at.z - f.at.z) * excess) / far;
-  f.slip += excess;
+  foot.at.x += ((goal.at.x - foot.at.x) * excess) / far;
+  foot.at.z += ((goal.at.z - foot.at.z) * excess) / far;
+  foot.slip += excess;
   return true;
 };
 
@@ -506,38 +550,62 @@ const canHold = (w: Walker, f: Foot, g: Goal, far: number, s: Settings, otherDow
  * A planted foot in `Free` mode: holds, is dragged, or lifts to step after
  * the animation's. True if it stays planted this frame.
  */
-const holdOrLift = (w: Walker, i: 0 | 1, g: Goal, s: Settings, out: FootEvent[]): boolean => {
-  const f = w.feet[i];
-  const otherDown = w.feet[1 - i].planted;
-  const far = Math.hypot(g.at.x - f.at.x, g.at.z - f.at.z);
-  const turned = Math.abs(angleDiff(g.heading, f.heading));
+const holdOrLift = (
+  walker: Walker,
+  index: 0 | 1,
+  goal: Goal,
+  settings: Settings,
+  out: FootEvent[],
+): boolean => {
+  const feetEntry = walker.feet[index];
+  const otherDown = walker.feet[1 - index].planted;
+  const far = Math.hypot(goal.at.x - feetEntry.at.x, goal.at.z - feetEntry.at.z);
+  const turned = Math.abs(angleDiff(goal.heading, feetEntry.heading));
   // Left behind with the other foot down: a settling step to where the animation has it.
-  const settle = (far > s.reach || turned > s.maxTwist) && otherDown;
-  if (g.down && !settle && canHold(w, f, g, far, s, otherDown)) return true;
-  liftFoot(f, g, w.t, w, i, out);
+  const settle = (far > settings.reach || turned > settings.maxTwist) && otherDown;
+  if (goal.down && !settle && canHold(walker, feetEntry, goal, far, settings, otherDown))
+    return true;
+  liftFoot(feetEntry, goal, walker.t, walker, index, out);
   // Lifted while the animation still has it down: it steps after the body.
-  f.step = g.down;
+  feetEntry.step = goal.down;
   return false;
 };
 
 /** A foot in `Free` mode: the animation says when a foot is down. */
-const stepFree = (w: Walker, i: 0 | 1, g: Goal, s: Settings, out: FootEvent[]) => {
-  const f = w.feet[i];
-  f.heelRise = 0;
-  if (f.planted) {
-    if (holdOrLift(w, i, g, s, out)) {
-      holdPlanted(f, w, i, s);
+const stepFree = (
+  walker: Walker,
+  index: 0 | 1,
+  goal: Goal,
+  settings: Settings,
+  out: FootEvent[],
+) => {
+  const feetEntry = walker.feet[index];
+  feetEntry.heelRise = 0;
+  if (feetEntry.planted) {
+    if (holdOrLift(walker, index, goal, settings, out)) {
+      holdPlanted(feetEntry, walker, index, settings);
       return;
     }
-    f.swingTime = s.stepTime;
+    feetEntry.swingTime = settings.stepTime;
   }
-  const k = f.swingTime > 0 ? (w.t - f.swingStart) / f.swingTime : 1;
-  if (g.down && k >= 1) {
-    plantFoot(f, g.at.x, g.at.z, g.heading, w.t, w, i, s, out);
-    holdPlanted(f, w, i, s);
+  const quotient =
+    feetEntry.swingTime > 0 ? (walker.t - feetEntry.swingStart) / feetEntry.swingTime : 1;
+  if (goal.down && quotient >= 1) {
+    plantFoot(
+      feetEntry,
+      goal.at.x,
+      goal.at.z,
+      goal.heading,
+      walker.t,
+      walker,
+      index,
+      settings,
+      out,
+    );
+    holdPlanted(feetEntry, walker, index, settings);
     return;
   }
-  swingTo(f, g, clamp01(k), f.step ? 0.07 : 0);
+  swingTo(feetEntry, goal, clamp01(quotient), feetEntry.step ? 0.07 : 0);
 };
 
 /**
@@ -545,14 +613,14 @@ const stepFree = (w: Walker, i: 0 | 1, g: Goal, s: Settings, out: FootEvent[]) =
  * Footfalls and lifts are pushed onto `out`.
  */
 export const stepFeet = (
-  w: Walker,
+  walker: Walker,
   goals: readonly [Goal, Goal],
-  s: Settings,
+  settings: Settings,
   out: FootEvent[],
 ): void => {
-  const step = w.mode === "Gait" ? stepGait : stepFree;
-  step(w, 0, goals[0], s, out);
-  step(w, 1, goals[1], s, out);
+  const step = walker.mode === "Gait" ? stepGait : stepFree;
+  step(walker, 0, goals[0], settings, out);
+  step(walker, 1, goals[1], settings, out);
 };
 
 /**
@@ -563,67 +631,70 @@ export const stepFeet = (
  * animation's (a runner's heel kicks up behind) and a little clearance.
  */
 const swingStride = (
-  f: Foot,
-  g: Goal,
-  w: Walker,
-  i: 0 | 1,
+  foot: Foot,
+  goal: Goal,
+  walker: Walker,
+  index: 0 | 1,
   swing: number,
   time: number,
-  s: Settings,
+  settings: Settings,
 ) => {
-  const land = landingOf(w, i, s, landing);
-  const u = swing;
-  const h00 = 2 * u ** 3 - 3 * u * u + 1;
-  const h10 = u ** 3 - 2 * u * u + u;
-  const h01 = -2 * u ** 3 + 3 * u * u;
-  const h11 = u ** 3 - u * u;
+  const land = landingOf(walker, index, settings, landing);
+  const currentSwing = swing;
+  const h00 = 2 * currentSwing ** 3 - 3 * currentSwing * currentSwing + 1;
+  const h10 = currentSwing ** 3 - 2 * currentSwing * currentSwing + currentSwing;
+  const h01 = -2 * currentSwing ** 3 + 3 * currentSwing * currentSwing;
+  const h11 = currentSwing ** 3 - currentSwing * currentSwing;
   // Leaving the ground the foot is already on its way up and forward (the knee folding), so it
   // starts at a third of the body's speed back; it comes down to meet the ground nearly at rest.
-  const mx = -w.vx * time;
-  const mz = -w.vz * time;
-  f.target.x = w.x + h00 * f.liftRel.x + h10 * mx * 0.35 + h01 * land.x + h11 * mx * 0.6;
-  f.target.z = w.z + h00 * f.liftRel.z + h10 * mz * 0.35 + h01 * land.z + h11 * mz * 0.6;
-  f.target.y =
+  const mx = -walker.vx * time;
+  const mz = -walker.vz * time;
+  foot.target.x = walker.x + h00 * foot.liftRel.x + h10 * mx * 0.35 + h01 * land.x + h11 * mx * 0.6;
+  foot.target.z = walker.z + h00 * foot.liftRel.z + h10 * mz * 0.35 + h01 * land.z + h11 * mz * 0.6;
+  foot.target.y =
     Math.max(
       0,
-      (g.at.y + f.lift.y * (1 - smooth(u / 0.25))) * (1 - smooth((u - 0.75) / 0.25)),
-      heelKickAt(w.speed) * Math.sin(Math.PI * Math.min(1, u / 0.9)) ** 0.7,
+      (goal.at.y + foot.lift.y * (1 - smooth(currentSwing / 0.25))) *
+        (1 - smooth((currentSwing - 0.75) / 0.25)),
+      heelKickAt(walker.speed) * Math.sin(Math.PI * Math.min(1, currentSwing / 0.9)) ** 0.7,
     ) *
-      (1 - smooth((u - 0.88) / 0.12)) +
+      (1 - smooth((currentSwing - 0.88) / 0.12)) +
     // Carried clear of the grass through the swing, reaching down for it at the end.
-    clearanceAt(w.speed) * smooth(u / 0.12) * (1 - smooth((u - 0.86) / 0.14));
-  f.targetHeading = lerpAngle(
-    g.heading + f.lift.heading * (1 - smooth(u)),
+    clearanceAt(walker.speed) *
+      smooth(currentSwing / 0.12) *
+      (1 - smooth((currentSwing - 0.86) / 0.14));
+  foot.targetHeading = lerpAngle(
+    goal.heading + foot.lift.heading * (1 - smooth(currentSwing)),
     land.heading,
-    smooth(u),
+    smooth(currentSwing),
   );
 };
 
 /** A foot stepping (Free mode): from where it lifted to where the animation has it, over `swing` 0..1. */
-const swingTo = (f: Foot, g: Goal, swing: number, clearance: number) => {
-  const k = smooth(swing);
-  const carried = 1 - k;
-  f.target.x = g.at.x + f.lift.x * carried;
+const swingTo = (foot: Foot, goal: Goal, swing: number, clearance: number) => {
+  const position = smooth(swing);
+  const carried = 1 - position;
+  foot.target.x = goal.at.x + foot.lift.x * carried;
   // As high as the animation lifts it, less the gap it lifted from at first.
-  f.target.y = Math.max(
+  foot.target.y = Math.max(
     0,
-    g.at.y + f.lift.y * (1 - smooth(swing / 0.25)) + clearance * Math.sin(Math.PI * swing),
+    goal.at.y + foot.lift.y * (1 - smooth(swing / 0.25)) + clearance * Math.sin(Math.PI * swing),
   );
-  f.target.z = g.at.z + f.lift.z * carried;
-  f.targetHeading = g.heading + f.lift.heading * carried;
+  foot.target.z = goal.at.z + foot.lift.z * carried;
+  foot.targetHeading = goal.heading + foot.lift.heading * carried;
 };
 
 /** A planted foot stays put; it pivots on its ball if the body turns too far from it. */
-const holdPlanted = (f: Foot, w: Walker, i: 0 | 1, s: Settings) => {
-  const wants = w.heading + (i === 0 ? s.toeOut : -s.toeOut);
-  const d = angleDiff(wants, f.heading);
-  if (Math.abs(d) > s.maxTwist) {
-    const turn = d - Math.sign(d) * s.maxTwist;
-    f.heading += turn;
-    f.twist += Math.abs(turn);
+const holdPlanted = (foot: Foot, walker: Walker, index: 0 | 1, settings: Settings) => {
+  const wants = walker.heading + (index === 0 ? settings.toeOut : -settings.toeOut);
+  const angleDiffValue = angleDiff(wants, foot.heading);
+  if (Math.abs(angleDiffValue) > settings.maxTwist) {
+    const turn = angleDiffValue - Math.sign(angleDiffValue) * settings.maxTwist;
+    foot.heading += turn;
+    foot.twist += Math.abs(turn);
   }
-  f.target.x = f.at.x;
-  f.target.y = 0;
-  f.target.z = f.at.z;
-  f.targetHeading = f.heading;
+  foot.target.x = foot.at.x;
+  foot.target.y = 0;
+  foot.target.z = foot.at.z;
+  foot.targetHeading = foot.heading;
 };

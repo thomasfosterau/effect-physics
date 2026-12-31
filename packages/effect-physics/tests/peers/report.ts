@@ -49,21 +49,23 @@ const formatTime = (ms: number) =>
 
 const reference = Array.findFirst(runs, (run) => run.library === ours);
 const names = Option.match(reference, {
-  onNone: () => Array.dedupe(Array.flatMap(runs, (run) => Array.map(run.results, (r) => r.case))),
-  onSome: (run) => Array.map(run.results, (r) => r.case),
+  onNone: () =>
+    Array.dedupe(Array.flatMap(runs, (run) => Array.map(run.results, (result) => result.case))),
+  onSome: (run) => Array.map(run.results, (result) => result.case),
 });
 
 const agrees = (name: string, value: Option.Option<number>, expected: Option.Option<number>) =>
   Option.match(Option.all([value, expected]), {
     onNone: () => true,
-    onSome: ([v, e]) => Math.abs(v - e) <= tolerance(name) * Math.max(1, Math.abs(e)),
+    onSome: ([vCoord, exponent]) =>
+      Math.abs(vCoord - exponent) <= tolerance(name) * Math.max(1, Math.abs(exponent)),
   });
 
 const row = (name: string) => {
   const base = Option.flatMap(reference, (run) => resultOf(run, name));
-  const times = Array.map(runs, (run) => Option.map(resultOf(run, name), (r) => r.ms));
-  const fastest = Array.reduce(times, Number.POSITIVE_INFINITY, (min, t) =>
-    Option.match(t, { onNone: () => min, onSome: (ms) => Math.min(min, ms) }),
+  const times = Array.map(runs, (run) => Option.map(resultOf(run, name), (result) => result.ms));
+  const fastest = Array.reduce(times, Number.POSITIVE_INFINITY, (min, time) =>
+    Option.match(time, { onNone: () => min, onSome: (ms) => Math.min(min, ms) }),
   );
   const cells = Array.map(runs, (run) =>
     Option.match(resultOf(run, name), {
@@ -73,10 +75,10 @@ const row = (name: string) => {
         const shown = result.ms === fastest ? `**${time}**` : time;
         return Option.match(base, {
           onNone: () => shown,
-          onSome: (b) =>
+          onSome: (other) =>
             run.library === ours
               ? shown
-              : `${shown} · ${(result.ms / b.ms).toFixed(2)}× · ${result.via}${agrees(name, result.value, b.value) ? "" : " ⚠️"}`,
+              : `${shown} · ${(result.ms / other.ms).toFixed(2)}× · ${result.via}${agrees(name, result.value, other.value) ? "" : " ⚠️"}`,
         });
       },
     }),
@@ -88,19 +90,21 @@ const row = (name: string) => {
 const geometricMean = (run: Run) =>
   Option.flatMap(reference, (ref) => {
     const ratios = Array.getSomes(
-      Array.map(ref.results, (b) =>
-        Option.map(resultOf(run, b.case), (r) => Math.log(r.ms / b.ms)),
+      Array.map(ref.results, (result) =>
+        Option.map(resultOf(run, result.case), (value) => Math.log(value.ms / result.ms)),
       ),
     );
     return Array.isReadonlyArrayNonEmpty(ratios)
-      ? Option.some(Math.exp(Array.reduce(ratios, 0, (s, x) => s + x) / ratios.length))
+      ? Option.some(
+          Math.exp(Array.reduce(ratios, 0, (total, ratio) => total + ratio) / ratios.length),
+        )
       : Option.none();
   });
 
 const overall = Array.getSomes(
   Array.map(
     Array.filter(runs, (run) => run.library !== ours),
-    (run) => Option.map(geometricMean(run), (g) => `${run.library} ${g.toFixed(2)}×`),
+    (run) => Option.map(geometricMean(run), (gain) => `${run.library} ${gain.toFixed(2)}×`),
   ),
 );
 

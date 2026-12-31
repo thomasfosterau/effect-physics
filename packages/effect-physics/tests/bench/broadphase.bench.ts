@@ -6,14 +6,14 @@ import { hash } from "./inputs.ts";
 // 2,000 boxes 0.5 to 1 across, scattered through a cube 30 across.
 const count = 2000;
 const bounds = { min: Vector3Columns.make(count), max: Vector3Columns.make(count) };
-for (let i = 0; i < count; i++) {
-  const size = 0.75 + hash(4 * i + 4) / 2;
-  bounds.min.x[i] = 30 * (hash(4 * i + 1) + 0.5);
-  bounds.min.y[i] = 30 * (hash(4 * i + 2) + 0.5);
-  bounds.min.z[i] = 30 * (hash(4 * i + 3) + 0.5);
-  bounds.max.x[i] = bounds.min.x[i] + size;
-  bounds.max.y[i] = bounds.min.y[i] + size;
-  bounds.max.z[i] = bounds.min.z[i] + size;
+for (let index = 0; index < count; index++) {
+  const size = 0.75 + hash(4 * index + 4) / 2;
+  bounds.min.x[index] = 30 * (hash(4 * index + 1) + 0.5);
+  bounds.min.y[index] = 30 * (hash(4 * index + 2) + 0.5);
+  bounds.min.z[index] = 30 * (hash(4 * index + 3) + 0.5);
+  bounds.max.x[index] = bounds.min.x[index] + size;
+  bounds.max.y[index] = bounds.min.y[index] + size;
+  bounds.max.z[index] = bounds.min.z[index] + size;
 }
 const pairs = Broadphase.makePairs();
 const hash1 = Broadphase.makeSpatialHash(1);

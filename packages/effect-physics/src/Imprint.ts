@@ -108,16 +108,16 @@ export const stamp = (imprint: Imprint, contact: Contact, soil: Soil): boolean =
   const sh = contact.slipHeading ?? contact.heading;
   const fx = Math.sin(contact.heading);
   const fz = Math.cos(contact.heading);
-  const a = contact.length / 2;
-  const b = contact.width / 2;
-  const meanKPa = contact.force / (Math.PI * a * b) / 1000;
+  const firstQuotient = contact.length / 2;
+  const secondQuotient = contact.width / 2;
+  const meanKPa = contact.force / (Math.PI * firstQuotient * secondQuotient) / 1000;
   const sx = Math.sin(sh) * slip;
   const sz = Math.cos(sh) * slip;
   const x0 = contact.x - sx;
   const z0 = contact.z - sz;
   // The box round the swept ellipse.
-  const ex = Math.sqrt((a * fx) ** 2 + (b * fz) ** 2);
-  const ez = Math.sqrt((a * fz) ** 2 + (b * fx) ** 2);
+  const ex = Math.sqrt((firstQuotient * fx) ** 2 + (secondQuotient * fz) ** 2);
+  const ez = Math.sqrt((firstQuotient * fz) ** 2 + (secondQuotient * fx) ** 2);
   const { cell, columns, originX, originZ } = imprint;
   const col0 = Math.max(0, Math.floor((Math.min(contact.x, x0) - ex - originX) / cell));
   const col1 = Math.min(columns - 1, Math.ceil((Math.max(contact.x, x0) + ex - originX) / cell));
@@ -127,57 +127,58 @@ export const stamp = (imprint: Imprint, contact: Contact, soil: Soil): boolean =
     Math.ceil((Math.max(contact.z, z0) + ez - originZ) / cell),
   );
   if (col0 > col1 || row0 > row1) return false;
-  const d = imprint.data;
+  const data = imprint.data;
   const slide = slip / Math.max(contact.length, 0.05);
   const slip2 = slip * slip;
   const { yieldKPa, sinkMm, maxDepthMm, crumble, turf } = soil;
   const pierceScale = studs * 0.02 * (0.3 + 0.7 * crumble);
   let touched = false;
   for (let row = row0; row <= row1; row++) {
-    const z = originZ + (row + 0.5) * cell;
+    const sum = originZ + (row + 0.5) * cell;
     for (let col = col0; col <= col1; col++) {
-      const x = originX + (col + 0.5) * cell;
+      const xCoord = originX + (col + 0.5) * cell;
       // Nearest point of the slide's path, then the patch around it.
-      let ox = x - x0;
-      let oz = z - z0;
+      let ox = xCoord - x0;
+      let oz = sum - z0;
       if (slip > 0) {
-        let t = (ox * sx + oz * sz) / slip2;
-        t = t < 0 ? 0 : t > 1 ? 1 : t;
-        ox -= sx * t;
-        oz -= sz * t;
+        let time = (ox * sx + oz * sz) / slip2;
+        time = time < 0 ? 0 : time > 1 ? 1 : time;
+        ox -= sx * time;
+        oz -= sz * time;
       }
-      const u = (ox * fx + oz * fz) / a;
-      const v = (ox * fz - oz * fx) / b;
-      const r2 = u * u + v * v;
+      const quotient = (ox * fx + oz * fz) / firstQuotient;
+      const vCoord = (ox * fz - oz * fx) / secondQuotient;
+      const r2 = quotient * quotient + vCoord * vCoord;
       if (r2 >= 1) continue;
-      const i = (row * columns + col) * CHANNELS;
-      const rough = d[i + ROUGH];
-      const p = 2 * meanKPa * (1 - r2);
+      const firstProduct = (row * columns + col) * CHANNELS;
+      const rough = data[firstProduct + ROUGH];
+      const secondProduct = 2 * meanKPa * (1 - r2);
       // Broken ground bears less.
-      const stress = p / (yieldKPa * (1 - 0.45 * rough));
+      const stress = secondProduct / (yieldKPa * (1 - 0.45 * rough));
       // Past the yield it gives at once; below it, load after load still
       // fatigues the crust, steeply with the stress.
       const excess = stress > 1 ? stress - 1 : 0;
       const sub = stress < 1 ? stress : 1;
       const fatigue = 0.02 * sub * sub * sub;
-      const dent = d[i + DENT];
-      d[i + DENT] = Math.min(
+      const dent = data[firstProduct + DENT];
+      data[firstProduct + DENT] = Math.min(
         maxDepthMm,
         dent + sinkMm * (excess + 0.3 * fatigue) * (1 + rough) * (1 - dent / maxDepthMm),
       );
-      const front = u > -0.1 ? 1 : 0.3;
+      const front = quotient > -0.1 ? 1 : 0.3;
       const pierce = pierceScale * sub;
-      d[i + ROUGH] = Math.min(
+      data[firstProduct + ROUGH] = Math.min(
         1,
         rough +
           (crumble * (0.08 * excess + fatigue) + pierce) * (0.6 + rough * crumble) +
           twist * 0.05 * front * crumble,
       );
       const smear = Math.min(1, slide * 0.7 + twist * 0.25 * front);
-      d[i + SCRAPE] = Math.min(1, d[i + SCRAPE] + smear * 0.5);
-      d[i + BARE] = Math.min(
+      data[firstProduct + SCRAPE] = Math.min(1, data[firstProduct + SCRAPE] + smear * 0.5);
+      data[firstProduct + BARE] = Math.min(
         1,
-        d[i + BARE] + turf * (smear * 0.35 + 0.04 * excess + 0.5 * fatigue + pierce * 0.5),
+        data[firstProduct + BARE] +
+          turf * (smear * 0.35 + 0.04 * excess + 0.5 * fatigue + pierce * 0.5),
       );
       touched = true;
     }
@@ -187,22 +188,30 @@ export const stamp = (imprint: Imprint, contact: Contact, soil: Soil): boolean =
 };
 
 const at = (imprint: Imprint, col: number, row: number, channel: number) => {
-  const c = col < 0 ? 0 : col >= imprint.columns ? imprint.columns - 1 : col;
-  const r = row < 0 ? 0 : row >= imprint.rows ? imprint.rows - 1 : row;
-  return imprint.data[(r * imprint.columns + c) * CHANNELS + channel];
+  const firstDifference = col < 0 ? 0 : col >= imprint.columns ? imprint.columns - 1 : col;
+  const secondDifference = row < 0 ? 0 : row >= imprint.rows ? imprint.rows - 1 : row;
+  return imprint.data[(secondDifference * imprint.columns + firstDifference) * CHANNELS + channel];
 };
 
 /** One channel at (x, z), bilinearly filtered between cell centres. */
-export const channelAt = (imprint: Imprint, x: number, z: number, channel: number): number => {
-  const fx = (x - imprint.originX) / imprint.cell - 0.5;
-  const fz = (z - imprint.originZ) / imprint.cell - 0.5;
-  const c = Math.floor(fx);
-  const r = Math.floor(fz);
-  const tx = fx - c;
-  const tz = fz - r;
-  const top = at(imprint, c, r, channel) * (1 - tx) + at(imprint, c + 1, r, channel) * tx;
+export const channelAt = (
+  imprint: Imprint,
+  xCoord: number,
+  zCoord: number,
+  channel: number,
+): number => {
+  const fx = (xCoord - imprint.originX) / imprint.cell - 0.5;
+  const fz = (zCoord - imprint.originZ) / imprint.cell - 0.5;
+  const firstWhole = Math.floor(fx);
+  const secondWhole = Math.floor(fz);
+  const tx = fx - firstWhole;
+  const tz = fz - secondWhole;
+  const top =
+    at(imprint, firstWhole, secondWhole, channel) * (1 - tx) +
+    at(imprint, firstWhole + 1, secondWhole, channel) * tx;
   const bottom =
-    at(imprint, c, r + 1, channel) * (1 - tx) + at(imprint, c + 1, r + 1, channel) * tx;
+    at(imprint, firstWhole, secondWhole + 1, channel) * (1 - tx) +
+    at(imprint, firstWhole + 1, secondWhole + 1, channel) * tx;
   return top * (1 - tz) + bottom * tz;
 };
 
@@ -217,31 +226,41 @@ export const SAMPLE = 6;
 export const sample = <T extends Floats>(
   out: T,
   imprint: Imprint,
-  x: number,
-  z: number,
+  xCoord: number,
+  zCoord: number,
   radius = 0,
 ): T => {
   const inside =
-    x >= imprint.originX &&
-    z >= imprint.originZ &&
-    x <= imprint.originX + imprint.columns * imprint.cell &&
-    z <= imprint.originZ + imprint.rows * imprint.cell;
+    xCoord >= imprint.originX &&
+    zCoord >= imprint.originZ &&
+    xCoord <= imprint.originX + imprint.columns * imprint.cell &&
+    zCoord <= imprint.originZ + imprint.rows * imprint.cell;
   if (!inside) {
-    for (let k = 0; k < SAMPLE; k++) out[k] = 0;
+    for (let position = 0; position < SAMPLE; position++) out[position] = 0;
     return out;
   }
-  const r = Math.max(radius, imprint.cell * 0.5);
+  const largest = Math.max(radius, imprint.cell * 0.5);
   for (let ch = 0; ch < CHANNELS; ch++)
     out[ch] =
-      (channelAt(imprint, x, z, ch) +
-        channelAt(imprint, x + r, z, ch) +
-        channelAt(imprint, x - r, z, ch) +
-        channelAt(imprint, x, z + r, ch) +
-        channelAt(imprint, x, z - r, ch)) /
+      (channelAt(imprint, xCoord, zCoord, ch) +
+        channelAt(imprint, xCoord + largest, zCoord, ch) +
+        channelAt(imprint, xCoord - largest, zCoord, ch) +
+        channelAt(imprint, xCoord, zCoord + largest, ch) +
+        channelAt(imprint, xCoord, zCoord - largest, ch)) /
       5;
   // A dent is a hollow: the surface is lower where it is deeper (mm to m).
-  out[4] = -(channelAt(imprint, x + r, z, DENT) - channelAt(imprint, x - r, z, DENT)) / (2000 * r);
-  out[5] = -(channelAt(imprint, x, z + r, DENT) - channelAt(imprint, x, z - r, DENT)) / (2000 * r);
+  out[4] =
+    -(
+      channelAt(imprint, xCoord + largest, zCoord, DENT) -
+      channelAt(imprint, xCoord - largest, zCoord, DENT)
+    ) /
+    (2000 * largest);
+  out[5] =
+    -(
+      channelAt(imprint, xCoord, zCoord + largest, DENT) -
+      channelAt(imprint, xCoord, zCoord - largest, DENT)
+    ) /
+    (2000 * largest);
   return out;
 };
 
@@ -251,10 +270,10 @@ export const sample = <T extends Floats>(
  * (`sweep` of the rough). Scrapes and bare turf stay.
  */
 export const settle = (imprint: Imprint, flatten: number, sweep: number): Imprint => {
-  const d = imprint.data;
-  for (let i = 0; i < d.length; i += CHANNELS) {
-    d[i + DENT] = d[i + DENT] * (1 - flatten);
-    d[i + ROUGH] = d[i + ROUGH] * (1 - sweep);
+  const data = imprint.data;
+  for (let index = 0; index < data.length; index += CHANNELS) {
+    data[index + DENT] = data[index + DENT] * (1 - flatten);
+    data[index + ROUGH] = data[index + ROUGH] * (1 - sweep);
   }
   imprint.version++;
   return imprint;

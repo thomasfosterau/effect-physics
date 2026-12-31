@@ -27,37 +27,37 @@ const collections = (run: () => void): number => {
 const steps = 1_000_000;
 const dt = 1e-6;
 
-const system = Ode.make((out, y) => {
-  out[0] = y[1];
-  out[1] = -y[0];
+const system = Ode.make((out, values) => {
+  out[0] = values[1];
+  out[1] = -values[0];
 }, 2);
-const y = new Float64Array([1, 0]);
+const outputs = new Float64Array([1, 0]);
 
 const sink: Array<unknown> = [0];
 
 // What a step that allocated a single scratch vector would cost.
 const oneVectorPerStep = () => {
-  for (let i = 0; i < steps; i++) sink[0] = new Float64Array(2);
+  for (let index = 0; index < steps; index++) sink[0] = new Float64Array(2);
 };
 
 describe("a step allocates nothing of its own", () => {
   it("rk4", () => {
     const used = collections(() => {
-      for (let i = 0; i < steps; i++) Ode.rk4(y, system, y, i * dt, dt);
+      for (let index = 0; index < steps; index++) Ode.rk4(outputs, system, outputs, index * dt, dt);
     });
     assert.strictEqual(used, 0);
   });
 
   it("euler and semiImplicitEuler", () => {
-    const spring = Ode.makeSecondOrder((a, x) => {
-      a[0] = -x[0];
+    const spring = Ode.makeSecondOrder((value, values) => {
+      value[0] = -values[0];
     }, 1);
-    const x = new Float64Array([1]);
-    const v = new Float64Array([0]);
+    const inputs = new Float64Array([1]);
+    const vector = new Float64Array([0]);
     const used = collections(() => {
-      for (let i = 0; i < steps; i++) {
-        Ode.euler(y, system, y, i * dt, dt);
-        Ode.semiImplicitEuler(x, v, spring, i * dt, dt);
+      for (let index = 0; index < steps; index++) {
+        Ode.euler(outputs, system, outputs, index * dt, dt);
+        Ode.semiImplicitEuler(inputs, vector, spring, index * dt, dt);
       }
     });
     assert.strictEqual(used, 0);
@@ -68,10 +68,10 @@ describe("a step allocates nothing of its own", () => {
     const reference = collections(oneVectorPerStep);
     let accepted = 0;
     const used = collections(() => {
-      y[0] = 1;
-      y[1] = 0;
+      outputs[0] = 1;
+      outputs[1] = 0;
       accepted = succeed(
-        Ode.rk45(y, system, 0, steps * 0.002, { maxStep: 0.002, maxSteps: Infinity }),
+        Ode.rk45(outputs, system, 0, steps * 0.002, { maxStep: 0.002, maxSteps: Infinity }),
       ).accepted;
     });
     assert.isTrue(accepted >= steps);

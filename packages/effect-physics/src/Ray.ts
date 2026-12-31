@@ -59,20 +59,20 @@ export const toRecord = (ray: ReadonlyFloats): Record => ({
   direction: { x: ray[3], y: ray[4], z: ray[5] },
 });
 
-export const fromRecord = (out: Ray, r: Record): Ray =>
+export const fromRecord = (out: Ray, result: Record): Ray =>
   setComponents(
     out,
-    r.origin.x,
-    r.origin.y,
-    r.origin.z,
-    r.direction.x,
-    r.direction.y,
-    r.direction.z,
+    result.origin.x,
+    result.origin.y,
+    result.origin.z,
+    result.direction.x,
+    result.direction.y,
+    result.direction.z,
   );
 
-/** The point `t` along the ray. */
-export const at = (out: Floats, ray: ReadonlyFloats, t: number): Floats =>
-  Vector3.set(out, ray[0] + ray[3] * t, ray[1] + ray[4] * t, ray[2] + ray[5] * t);
+/** The point `time` along the ray. */
+export const at = (out: Floats, ray: ReadonlyFloats, time: number): Floats =>
+  Vector3.set(out, ray[0] + ray[3] * time, ray[1] + ray[4] * time, ray[2] + ray[5] * time);
 
 /** The ray turned to point at `target`. */
 export const lookAt = (out: Ray, ray: ReadonlyFloats, target: ReadonlyFloats): Ray => {
@@ -82,36 +82,41 @@ export const lookAt = (out: Ray, ray: ReadonlyFloats, target: ReadonlyFloats): R
   const dx = target[0] - ox,
     dy = target[1] - oy,
     dz = target[2] - oz;
-  const k = 1 / (hypot3(dx, dy, dz) || 1);
-  return setComponents(out, ox, oy, oz, dx * k, dy * k, dz * k);
+  const quotient = 1 / (hypot3(dx, dy, dz) || 1);
+  return setComponents(out, ox, oy, oz, dx * quotient, dy * quotient, dz * quotient);
 };
 
-/** The ray with its origin moved `t` along it. */
-export const recast = (out: Ray, ray: ReadonlyFloats, t: number): Ray =>
+/** The ray with its origin moved `time` along it. */
+export const recast = (out: Ray, ray: ReadonlyFloats, time: number): Ray =>
   setComponents(
     out,
-    ray[0] + ray[3] * t,
-    ray[1] + ray[4] * t,
-    ray[2] + ray[5] * t,
+    ray[0] + ray[3] * time,
+    ray[1] + ray[4] * time,
+    ray[2] + ray[5] * time,
     ray[3],
     ray[4],
     ray[5],
   );
 
-const along = (ray: ReadonlyFloats, p: ReadonlyFloats): number =>
-  (p[0] - ray[0]) * ray[3] + (p[1] - ray[1]) * ray[4] + (p[2] - ray[2]) * ray[5];
+const along = (ray: ReadonlyFloats, position: ReadonlyFloats): number =>
+  (position[0] - ray[0]) * ray[3] +
+  (position[1] - ray[1]) * ray[4] +
+  (position[2] - ray[2]) * ray[5];
 
-/** The point on the ray closest to `p` (the origin when `p` is behind it). */
-export const closestPointToPoint = (out: Floats, ray: ReadonlyFloats, p: ReadonlyFloats): Floats =>
-  at(out, ray, Math.max(0, along(ray, p)));
+/** The point on the ray closest to `position` (the origin when `position` is behind it). */
+export const closestPointToPoint = (
+  out: Floats,
+  ray: ReadonlyFloats,
+  position: ReadonlyFloats,
+): Floats => at(out, ray, Math.max(0, along(ray, position)));
 
 const _v = Vector3.make();
 
-export const distanceSqToPoint = (ray: ReadonlyFloats, p: ReadonlyFloats): number =>
-  Vector3.distanceToSquared(closestPointToPoint(_v, ray, p), p);
+export const distanceSqToPoint = (ray: ReadonlyFloats, position: ReadonlyFloats): number =>
+  Vector3.distanceToSquared(closestPointToPoint(_v, ray, position), position);
 
-export const distanceToPoint = (ray: ReadonlyFloats, p: ReadonlyFloats): number =>
-  Math.sqrt(distanceSqToPoint(ray, p));
+export const distanceToPoint = (ray: ReadonlyFloats, position: ReadonlyFloats): number =>
+  Math.sqrt(distanceSqToPoint(ray, position));
 
 /** How far along the ray it meets a plane (`[nx, ny, nz, constant]`), if it does. */
 export const distanceToPlane = (
@@ -121,8 +126,8 @@ export const distanceToPlane = (
   const denominator = plane[0] * ray[3] + plane[1] * ray[4] + plane[2] * ray[5];
   const offset = plane[0] * ray[0] + plane[1] * ray[1] + plane[2] * ray[2] + plane[3];
   if (denominator === 0) return offset === 0 ? Option.some(0) : Option.none();
-  const t = -offset / denominator;
-  return t >= 0 ? Option.some(t) : Option.none();
+  const quotient = -offset / denominator;
+  return quotient >= 0 ? Option.some(quotient) : Option.none();
 };
 
 /** Writes where the ray meets a plane into `out`; false (and `out` untouched) if it doesn't. */
@@ -131,18 +136,18 @@ export const intersectPlane = (
   ray: ReadonlyFloats,
   plane: ReadonlyFloats,
 ): boolean => {
-  const t = distanceToPlane(ray, plane);
-  if (Option.isNone(t)) return false;
-  at(out, ray, t.value);
+  const option = distanceToPlane(ray, plane);
+  if (Option.isNone(option)) return false;
+  at(out, ray, option.value);
   return true;
 };
 
 /** Whether the ray meets a plane. */
 export const intersectsPlane = (ray: ReadonlyFloats, plane: ReadonlyFloats): boolean => {
-  const d = plane[0] * ray[0] + plane[1] * ray[1] + plane[2] * ray[2] + plane[3];
-  if (d === 0) return true;
+  const sum = plane[0] * ray[0] + plane[1] * ray[1] + plane[2] * ray[2] + plane[3];
+  if (sum === 0) return true;
   const denominator = plane[0] * ray[3] + plane[1] * ray[4] + plane[2] * ray[5];
-  return denominator * d < 0;
+  return denominator * sum < 0;
 };
 
 /** Writes the first point where the ray meets a sphere (`[cx, cy, cz, r]`) into `out`. */
@@ -199,7 +204,7 @@ export const intersectsBox = (ray: ReadonlyFloats, box: ReadonlyFloats): boolean
   intersectBox(_v, ray, box);
 
 /**
- * Writes where the ray meets triangle `a`, `b`, `c` into `out`. With
+ * Writes where the ray meets triangle `first`, `second`, `third` into `out`. With
  * `backfaceCulling`, a triangle wound clockwise as seen from the ray is
  * missed. The test is watertight (Woop, Benthin and Wald, 2013): a ray
  * through a shared edge or vertex hits one of the triangles around it.
@@ -208,9 +213,9 @@ export const intersectsBox = (ray: ReadonlyFloats, box: ReadonlyFloats): boolean
 export const intersectTriangle = (
   out: Floats,
   ray: ReadonlyFloats,
-  a: ReadonlyFloats,
-  b: ReadonlyFloats,
-  c: ReadonlyFloats,
+  first: ReadonlyFloats,
+  second: ReadonlyFloats,
+  third: ReadonlyFloats,
   backfaceCulling = false,
 ): boolean => {
   const ox = ray[0],
@@ -219,15 +224,15 @@ export const intersectTriangle = (
   const dx = ray[3],
     dy = ray[4],
     dz = ray[5];
-  const aox = a[0] - ox,
-    aoy = a[1] - oy,
-    aoz = a[2] - oz;
-  const box = b[0] - ox,
-    boy = b[1] - oy,
-    boz = b[2] - oz;
-  const cox = c[0] - ox,
-    coy = c[1] - oy,
-    coz = c[2] - oz;
+  const aox = first[0] - ox,
+    aoy = first[1] - oy,
+    aoz = first[2] - oz;
+  const box = second[0] - ox,
+    boy = second[1] - oy,
+    boz = second[2] - oz;
+  const cox = third[0] - ox,
+    coy = third[1] - oy,
+    coz = third[2] - oz;
   const adx = Math.abs(dx),
     ady = Math.abs(dy),
     adz = Math.abs(dz);
@@ -320,14 +325,19 @@ export const intersectTriangle = (
     by = bky - sy * bkz;
   const cx = ckx - sx * ckz,
     cy = cky - sy * ckz;
-  const u = cx * by - cy * bx;
-  const v = ax * cy - ay * cx;
-  const w = bx * ay - by * ax;
-  const anyNegative = u < 0 || v < 0 || w < 0;
-  if (backfaceCulling ? anyNegative : anyNegative && (u > 0 || v > 0 || w > 0)) return false;
-  const det = u + v + w;
+  const firstDifference = cx * by - cy * bx;
+  const secondDifference = ax * cy - ay * cx;
+  const difference = bx * ay - by * ax;
+  const anyNegative = firstDifference < 0 || secondDifference < 0 || difference < 0;
+  if (
+    backfaceCulling
+      ? anyNegative
+      : anyNegative && (firstDifference > 0 || secondDifference > 0 || difference > 0)
+  )
+    return false;
+  const det = firstDifference + secondDifference + difference;
   if (det === 0) return false;
-  const tScaled = sz * (u * akz + v * bkz + w * ckz);
+  const tScaled = sz * (firstDifference * akz + secondDifference * bkz + difference * ckz);
   if (det > 0 ? tScaled < 0 : tScaled > 0) return false;
   at(out, ray, tScaled / det);
   return true;
@@ -337,10 +347,11 @@ const _o = Vector3.make();
 const _d = Vector3.make();
 
 /** The ray through a 4×4 matrix: its origin as a point, its direction as a direction. */
-export const applyMatrix4 = (out: Ray, ray: ReadonlyFloats, m: ReadonlyFloats): Ray => {
-  Vector3.applyMatrix4(_o, ray, m);
-  Vector3.transformDirection(_d, Vector3.set(_d, ray[3], ray[4], ray[5]), m);
+export const applyMatrix4 = (out: Ray, ray: ReadonlyFloats, matrix: ReadonlyFloats): Ray => {
+  Vector3.applyMatrix4(_o, ray, matrix);
+  Vector3.transformDirection(_d, Vector3.set(_d, ray[3], ray[4], ray[5]), matrix);
   return set(out, _o, _d);
 };
 
-export const equals = (a: ReadonlyFloats, b: ReadonlyFloats): boolean => equalsN(a, b, 6);
+export const equals = (left: ReadonlyFloats, right: ReadonlyFloats): boolean =>
+  equalsN(left, right, 6);

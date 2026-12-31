@@ -27,19 +27,19 @@ export type Sampler3 = (noise: Noise, x: number, y: number, z: number) => number
  */
 export const fromTable = (table: ArrayLike<number>): Noise => {
   const perm = new Uint8Array(512);
-  for (let i = 0; i < 512; i++) perm[i] = table[i & 255] & 255;
+  for (let index = 0; index < 512; index++) perm[index] = table[index & 255] & 255;
   return { perm };
 };
 
 /** Noise over a uniformly random permutation of 0–255 (Fisher–Yates) drawn from `source`. */
 export const fromSource = (source: Source): Noise => {
   const table = new Uint8Array(256);
-  for (let i = 0; i < 256; i++) table[i] = i;
-  for (let i = 255; i > 0; i--) {
-    const j = Math.floor(source.nextDouble() * (i + 1));
-    const swap = table[i];
-    table[i] = table[j];
-    table[j] = swap;
+  for (let index = 0; index < 256; index++) table[index] = index;
+  for (let index = 255; index > 0; index--) {
+    const whole = Math.floor(source.nextDouble() * (index + 1));
+    const swap = table[index];
+    table[index] = table[whole];
+    table[whole] = swap;
   }
   return fromTable(table);
 };
@@ -53,10 +53,10 @@ export const fromSeed = (seed: number): Noise => {
   return fromSource({
     nextDouble: () => {
       state = (state + 0x9e3779b9) >>> 0;
-      let z = state;
-      z = Math.imul(z ^ (z >>> 16), 0x85ebca6b);
-      z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35);
-      return ((z ^ (z >>> 16)) >>> 0) / 4294967296;
+      let currentState = state;
+      currentState = Math.imul(currentState ^ (currentState >>> 16), 0x85ebca6b);
+      currentState = Math.imul(currentState ^ (currentState >>> 13), 0xc2b2ae35);
+      return ((currentState ^ (currentState >>> 16)) >>> 0) / 4294967296;
     },
   });
 };
@@ -78,53 +78,60 @@ export const improved: Noise = fromTable([
 ]);
 
 // three.js's `MathUtils.lerp` form, so `perlin3` matches `ImprovedNoise` to the bit.
-const lerp = (a: number, b: number, t: number): number => (1 - t) * a + t * b;
+const lerp = (first: number, second: number, time: number): number =>
+  (1 - time) * first + time * second;
 
 /** Perlin's quintic fade, `6t⁵ − 15t⁴ + 10t³`: continuous second derivative at lattice points. */
-const fade = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
+const fade = (time: number): number => time * time * time * (time * (time * 6 - 15) + 10);
 
 /** Hermite smoothstep, `3t² − 2t³`. */
-const smooth = (t: number): number => t * t * (3 - 2 * t);
+const smooth = (time: number): number => time * time * (3 - 2 * time);
 
 /**
  * Value noise in 2D: hashed lattice values in [0, 1], blended with a
  * smoothstep. Cheap and blocky; in [0, 1].
  */
-export const value2 = (noise: Noise, x: number, y: number): number => {
-  const p = noise.perm;
-  const fx = Math.floor(x);
-  const fy = Math.floor(y);
-  const X = fx & 255;
-  const Y = fy & 255;
-  const sx = smooth(x - fx);
-  const sy = smooth(y - fy);
-  const a = p[X] + Y;
-  const b = p[X + 1] + Y;
-  return lerp(lerp(p[p[a]], p[p[b]], sx), lerp(p[p[a + 1]], p[p[b + 1]], sx), sy) / 255;
+export const value2 = (noise: Noise, xCoord: number, yCoord: number): number => {
+  const perm = noise.perm;
+  const fx = Math.floor(xCoord);
+  const fy = Math.floor(yCoord);
+  const firstMasked = fx & 255;
+  const secondMasked = fy & 255;
+  const sx = smooth(xCoord - fx);
+  const sy = smooth(yCoord - fy);
+  const firstSum = perm[firstMasked] + secondMasked;
+  const secondSum = perm[firstMasked + 1] + secondMasked;
+  return (
+    lerp(
+      lerp(perm[perm[firstSum]], perm[perm[secondSum]], sx),
+      lerp(perm[perm[firstSum + 1]], perm[perm[secondSum + 1]], sx),
+      sy,
+    ) / 255
+  );
 };
 
 /** Value noise in 3D; in [0, 1]. */
-export const value3 = (noise: Noise, x: number, y: number, z: number): number => {
-  const p = noise.perm;
-  const fx = Math.floor(x);
-  const fy = Math.floor(y);
-  const fz = Math.floor(z);
-  const X = fx & 255;
-  const Y = fy & 255;
-  const Z = fz & 255;
-  const sx = smooth(x - fx);
-  const sy = smooth(y - fy);
-  const sz = smooth(z - fz);
-  const A = p[X] + Y;
-  const B = p[X + 1] + Y;
-  const AA = p[A] + Z;
-  const AB = p[A + 1] + Z;
-  const BA = p[B] + Z;
-  const BB = p[B + 1] + Z;
+export const value3 = (noise: Noise, xCoord: number, yCoord: number, zCoord: number): number => {
+  const perm = noise.perm;
+  const fx = Math.floor(xCoord);
+  const fy = Math.floor(yCoord);
+  const fz = Math.floor(zCoord);
+  const firstMasked = fx & 255;
+  const secondMasked = fy & 255;
+  const thirdMasked = fz & 255;
+  const sx = smooth(xCoord - fx);
+  const sy = smooth(yCoord - fy);
+  const sz = smooth(zCoord - fz);
+  const firstSum = perm[firstMasked] + secondMasked;
+  const secondSum = perm[firstMasked + 1] + secondMasked;
+  const AA = perm[firstSum] + thirdMasked;
+  const AB = perm[firstSum + 1] + thirdMasked;
+  const BA = perm[secondSum] + thirdMasked;
+  const BB = perm[secondSum + 1] + thirdMasked;
   return (
     lerp(
-      lerp(lerp(p[AA], p[BA], sx), lerp(p[AB], p[BB], sx), sy),
-      lerp(lerp(p[AA + 1], p[BA + 1], sx), lerp(p[AB + 1], p[BB + 1], sx), sy),
+      lerp(lerp(perm[AA], perm[BA], sx), lerp(perm[AB], perm[BB], sx), sy),
+      lerp(lerp(perm[AA + 1], perm[BA + 1], sx), lerp(perm[AB + 1], perm[BB + 1], sx), sy),
       sz,
     ) / 255
   );
@@ -137,11 +144,11 @@ export const value3 = (noise: Noise, x: number, y: number, z: number): number =>
 const SIGN_U = Float64Array.from({ length: 16 }, (_, h) => ((h & 1) === 0 ? 1 : -1));
 const SIGN_V = Float64Array.from({ length: 16 }, (_, h) => ((h & 2) === 0 ? 1 : -1));
 
-const grad = (hash: number, x: number, y: number, z: number): number => {
-  const h = hash & 15;
-  const u = h < 8 ? x : y;
-  const v = h < 4 ? y : h === 12 || h === 14 ? x : z;
-  return u * SIGN_U[h] + v * SIGN_V[h];
+const grad = (hash: number, xCoord: number, yCoord: number, zCoord: number): number => {
+  const masked = hash & 15;
+  const uCoord = masked < 8 ? xCoord : yCoord;
+  const vCoord = masked < 4 ? yCoord : masked === 12 || masked === 14 ? xCoord : zCoord;
+  return uCoord * SIGN_U[masked] + vCoord * SIGN_V[masked];
 };
 
 /**
@@ -149,62 +156,78 @@ const grad = (hash: number, x: number, y: number, z: number): number => {
  * `ImprovedNoise`; with `improved`, identical to it. Zero at lattice points;
  * in [−1, 1].
  */
-export const perlin3 = (noise: Noise, x: number, y: number, z: number): number => {
-  const p = noise.perm;
-  const fx = Math.floor(x);
-  const fy = Math.floor(y);
-  const fz = Math.floor(z);
-  const X = fx & 255;
-  const Y = fy & 255;
-  const Z = fz & 255;
-  x -= fx;
-  y -= fy;
-  z -= fz;
-  const x1 = x - 1;
-  const y1 = y - 1;
-  const z1 = z - 1;
-  const u = fade(x);
-  const v = fade(y);
-  const w = fade(z);
-  const A = p[X] + Y;
-  const AA = p[A] + Z;
-  const AB = p[A + 1] + Z;
-  const B = p[X + 1] + Y;
-  const BA = p[B] + Z;
-  const BB = p[B + 1] + Z;
+export const perlin3 = (noise: Noise, xCoord: number, yCoord: number, zCoord: number): number => {
+  const perm = noise.perm;
+  const fx = Math.floor(xCoord);
+  const fy = Math.floor(yCoord);
+  const fz = Math.floor(zCoord);
+  const firstMasked = fx & 255;
+  const secondMasked = fy & 255;
+  const thirdMasked = fz & 255;
+  xCoord -= fx;
+  yCoord -= fy;
+  zCoord -= fz;
+  const x1 = xCoord - 1;
+  const y1 = yCoord - 1;
+  const z1 = zCoord - 1;
+  const firstFadeValue = fade(xCoord);
+  const secondFadeValue = fade(yCoord);
+  const fadeValue = fade(zCoord);
+  const firstSum = perm[firstMasked] + secondMasked;
+  const AA = perm[firstSum] + thirdMasked;
+  const AB = perm[firstSum + 1] + thirdMasked;
+  const secondSum = perm[firstMasked + 1] + secondMasked;
+  const BA = perm[secondSum] + thirdMasked;
+  const BB = perm[secondSum + 1] + thirdMasked;
   return lerp(
     lerp(
-      lerp(grad(p[AA], x, y, z), grad(p[BA], x1, y, z), u),
-      lerp(grad(p[AB], x, y1, z), grad(p[BB], x1, y1, z), u),
-      v,
+      lerp(
+        grad(perm[AA], xCoord, yCoord, zCoord),
+        grad(perm[BA], x1, yCoord, zCoord),
+        firstFadeValue,
+      ),
+      lerp(grad(perm[AB], xCoord, y1, zCoord), grad(perm[BB], x1, y1, zCoord), firstFadeValue),
+      secondFadeValue,
     ),
     lerp(
-      lerp(grad(p[AA + 1], x, y, z1), grad(p[BA + 1], x1, y, z1), u),
-      lerp(grad(p[AB + 1], x, y1, z1), grad(p[BB + 1], x1, y1, z1), u),
-      v,
+      lerp(
+        grad(perm[AA + 1], xCoord, yCoord, z1),
+        grad(perm[BA + 1], x1, yCoord, z1),
+        firstFadeValue,
+      ),
+      lerp(grad(perm[AB + 1], xCoord, y1, z1), grad(perm[BB + 1], x1, y1, z1), firstFadeValue),
+      secondFadeValue,
     ),
-    w,
+    fadeValue,
   );
 };
 
 /** Perlin's improved noise on the plane `z = 0`: `perlin3(noise, x, y, 0)`, at a quarter of the cost. */
-export const perlin2 = (noise: Noise, x: number, y: number): number => {
-  const p = noise.perm;
-  const fx = Math.floor(x);
-  const fy = Math.floor(y);
-  const X = fx & 255;
-  const Y = fy & 255;
-  x -= fx;
-  y -= fy;
-  const x1 = x - 1;
-  const y1 = y - 1;
-  const u = fade(x);
-  const A = p[X] + Y;
-  const B = p[X + 1] + Y;
+export const perlin2 = (noise: Noise, xCoord: number, yCoord: number): number => {
+  const perm = noise.perm;
+  const fx = Math.floor(xCoord);
+  const fy = Math.floor(yCoord);
+  const firstMasked = fx & 255;
+  const secondMasked = fy & 255;
+  xCoord -= fx;
+  yCoord -= fy;
+  const x1 = xCoord - 1;
+  const y1 = yCoord - 1;
+  const fadeValue = fade(xCoord);
+  const firstSum = perm[firstMasked] + secondMasked;
+  const secondSum = perm[firstMasked + 1] + secondMasked;
   return lerp(
-    lerp(grad(p[p[A]], x, y, 0), grad(p[p[B]], x1, y, 0), u),
-    lerp(grad(p[p[A + 1]], x, y1, 0), grad(p[p[B + 1]], x1, y1, 0), u),
-    fade(y),
+    lerp(
+      grad(perm[perm[firstSum]], xCoord, yCoord, 0),
+      grad(perm[perm[secondSum]], x1, yCoord, 0),
+      fadeValue,
+    ),
+    lerp(
+      grad(perm[perm[firstSum + 1]], xCoord, y1, 0),
+      grad(perm[perm[secondSum + 1]], x1, y1, 0),
+      fadeValue,
+    ),
+    fade(yCoord),
   );
 };
 
@@ -217,12 +240,12 @@ const GRAD3 = new Float64Array([
 const F2 = 0.5 * (Math.sqrt(3) - 1);
 const G2 = (3 - Math.sqrt(3)) / 6;
 
-const corner2 = (gi: number, x: number, y: number): number => {
-  let t = 0.5 - x * x - y * y;
-  if (t < 0) return 0;
-  t *= t;
-  const g = gi * 3;
-  return t * t * (GRAD3[g] * x + GRAD3[g + 1] * y);
+const corner2 = (gi: number, xCoord: number, yCoord: number): number => {
+  let difference = 0.5 - xCoord * xCoord - yCoord * yCoord;
+  if (difference < 0) return 0;
+  difference *= difference;
+  const product = gi * 3;
+  return difference * difference * (GRAD3[product] * xCoord + GRAD3[product + 1] * yCoord);
 };
 
 /**
@@ -230,51 +253,55 @@ const corner2 = (gi: number, x: number, y: number): number => {
  * `SimplexNoise.noise`): fewer lattice lookups than Perlin and no axis-aligned
  * artefacts. In [−1, 1].
  */
-export const simplex2 = (noise: Noise, x: number, y: number): number => {
-  const p = noise.perm;
-  const s = (x + y) * F2;
-  const i = Math.floor(x + s);
-  const j = Math.floor(y + s);
-  const t = (i + j) * G2;
-  const x0 = x - (i - t);
-  const y0 = y - (j - t);
+export const simplex2 = (noise: Noise, xCoord: number, yCoord: number): number => {
+  const perm = noise.perm;
+  const firstProduct = (xCoord + yCoord) * F2;
+  const firstWhole = Math.floor(xCoord + firstProduct);
+  const secondWhole = Math.floor(yCoord + firstProduct);
+  const secondProduct = (firstWhole + secondWhole) * G2;
+  const x0 = xCoord - (firstWhole - secondProduct);
+  const y0 = yCoord - (secondWhole - secondProduct);
   const i1 = x0 > y0 ? 1 : 0;
   const j1 = 1 - i1;
   const x1 = x0 - i1 + G2;
   const y1 = y0 - j1 + G2;
   const x2 = x0 - 1 + 2 * G2;
   const y2 = y0 - 1 + 2 * G2;
-  const ii = i & 255;
-  const jj = j & 255;
+  const ii = firstWhole & 255;
+  const jj = secondWhole & 255;
   return (
     70 *
-    (corner2(p[ii + p[jj]] % 12, x0, y0) +
-      corner2(p[ii + i1 + p[jj + j1]] % 12, x1, y1) +
-      corner2(p[ii + 1 + p[jj + 1]] % 12, x2, y2))
+    (corner2(perm[ii + perm[jj]] % 12, x0, y0) +
+      corner2(perm[ii + i1 + perm[jj + j1]] % 12, x1, y1) +
+      corner2(perm[ii + 1 + perm[jj + 1]] % 12, x2, y2))
   );
 };
 
 const G3 = 1 / 6;
 
-const corner3 = (gi: number, x: number, y: number, z: number): number => {
-  let t = 0.6 - x * x - y * y - z * z;
-  if (t < 0) return 0;
-  t *= t;
-  const g = gi * 3;
-  return t * t * (GRAD3[g] * x + GRAD3[g + 1] * y + GRAD3[g + 2] * z);
+const corner3 = (gi: number, xCoord: number, yCoord: number, zCoord: number): number => {
+  let difference = 0.6 - xCoord * xCoord - yCoord * yCoord - zCoord * zCoord;
+  if (difference < 0) return 0;
+  difference *= difference;
+  const product = gi * 3;
+  return (
+    difference *
+    difference *
+    (GRAD3[product] * xCoord + GRAD3[product + 1] * yCoord + GRAD3[product + 2] * zCoord)
+  );
 };
 
 /** Simplex noise in 3D, as three.js's `SimplexNoise.noise3d`. Just inside [−1, 1]. */
-export const simplex3 = (noise: Noise, x: number, y: number, z: number): number => {
-  const p = noise.perm;
-  const s = (x + y + z) / 3;
-  const i = Math.floor(x + s);
-  const j = Math.floor(y + s);
-  const k = Math.floor(z + s);
-  const t = (i + j + k) * G3;
-  const x0 = x - (i - t);
-  const y0 = y - (j - t);
-  const z0 = z - (k - t);
+export const simplex3 = (noise: Noise, xCoord: number, yCoord: number, zCoord: number): number => {
+  const perm = noise.perm;
+  const quotient = (xCoord + yCoord + zCoord) / 3;
+  const firstWhole = Math.floor(xCoord + quotient);
+  const secondWhole = Math.floor(yCoord + quotient);
+  const thirdWhole = Math.floor(zCoord + quotient);
+  const product = (firstWhole + secondWhole + thirdWhole) * G3;
+  const x0 = xCoord - (firstWhole - product);
+  const y0 = yCoord - (secondWhole - product);
+  const z0 = zCoord - (thirdWhole - product);
   // Which of the six tetrahedra of the skewed cube the point is in: the
   // second and third corners step along the largest, then the two largest, axes.
   let i1 = 0;
@@ -310,21 +337,26 @@ export const simplex3 = (noise: Noise, x: number, y: number, z: number): number 
     i2 = 1;
     j2 = 1;
   }
-  const ii = i & 255;
-  const jj = j & 255;
-  const kk = k & 255;
+  const ii = firstWhole & 255;
+  const jj = secondWhole & 255;
+  const kk = thirdWhole & 255;
   return (
     32 *
-    (corner3(p[ii + p[jj + p[kk]]] % 12, x0, y0, z0) +
-      corner3(p[ii + i1 + p[jj + j1 + p[kk + k1]]] % 12, x0 - i1 + G3, y0 - j1 + G3, z0 - k1 + G3) +
+    (corner3(perm[ii + perm[jj + perm[kk]]] % 12, x0, y0, z0) +
       corner3(
-        p[ii + i2 + p[jj + j2 + p[kk + k2]]] % 12,
+        perm[ii + i1 + perm[jj + j1 + perm[kk + k1]]] % 12,
+        x0 - i1 + G3,
+        y0 - j1 + G3,
+        z0 - k1 + G3,
+      ) +
+      corner3(
+        perm[ii + i2 + perm[jj + j2 + perm[kk + k2]]] % 12,
         x0 - i2 + 2 * G3,
         y0 - j2 + 2 * G3,
         z0 - k2 + 2 * G3,
       ) +
       corner3(
-        p[ii + 1 + p[jj + 1 + p[kk + 1]]] % 12,
+        perm[ii + 1 + perm[jj + 1 + perm[kk + 1]]] % 12,
         x0 - 1 + 3 * G3,
         y0 - 1 + 3 * G3,
         z0 - 1 + 3 * G3,
@@ -350,8 +382,8 @@ export interface Fractal {
 export const fractal2 = (
   noise: Noise,
   sample: Sampler2,
-  x: number,
-  y: number,
+  xCoord: number,
+  yCoord: number,
   options: Fractal = {},
 ): number => {
   const octaves = options.octaves ?? 4;
@@ -361,8 +393,8 @@ export const fractal2 = (
   let total = 0;
   let amplitude = 1;
   let frequency = 1;
-  for (let o = 0; o < octaves; o++) {
-    sum += amplitude * sample(noise, x * frequency, y * frequency);
+  for (let offset = 0; offset < octaves; offset++) {
+    sum += amplitude * sample(noise, xCoord * frequency, yCoord * frequency);
     total += amplitude;
     amplitude *= gain;
     frequency *= lacunarity;
@@ -374,9 +406,9 @@ export const fractal2 = (
 export const fractal3 = (
   noise: Noise,
   sample: Sampler3,
-  x: number,
-  y: number,
-  z: number,
+  xCoord: number,
+  yCoord: number,
+  zCoord: number,
   options: Fractal = {},
 ): number => {
   const octaves = options.octaves ?? 4;
@@ -386,8 +418,8 @@ export const fractal3 = (
   let total = 0;
   let amplitude = 1;
   let frequency = 1;
-  for (let o = 0; o < octaves; o++) {
-    sum += amplitude * sample(noise, x * frequency, y * frequency, z * frequency);
+  for (let offset = 0; offset < octaves; offset++) {
+    sum += amplitude * sample(noise, xCoord * frequency, yCoord * frequency, zCoord * frequency);
     total += amplitude;
     amplitude *= gain;
     frequency *= lacunarity;

@@ -26,88 +26,95 @@ import { Run } from "./run.ts";
 // Batches of calls lasting at least `target` seconds; the median batch's time per call.
 const target = 0.1;
 const batches = 5;
-const measure = (f: () => void): number => {
-  let n = 1;
+const measure = (transform: () => void): number => {
+  let amount = 1;
   for (;;) {
     const start = performance.now();
-    for (let i = 0; i < n; i++) f();
+    for (let index = 0; index < amount; index++) transform();
     const elapsed = (performance.now() - start) / 1000;
     if (elapsed >= target) break;
-    n = Math.max(n * 2, Math.ceil((n * target * 1.2) / Math.max(elapsed, 1e-6)));
+    amount = Math.max(amount * 2, Math.ceil((amount * target * 1.2) / Math.max(elapsed, 1e-6)));
   }
   const times: Array<number> = [];
-  for (let b = 0; b < batches; b++) {
+  for (let bound = 0; bound < batches; bound++) {
     const start = performance.now();
-    for (let i = 0; i < n; i++) f();
-    times.push((performance.now() - start) / n);
+    for (let index = 0; index < amount; index++) transform();
+    times.push((performance.now() - start) / amount);
   }
   return Array.sort(times, Order.Number)[Math.floor(batches / 2)] ?? Number.NaN;
 };
 
-const frac = (x: number) => x - Math.floor(x);
+const frac = (xCoord: number) => xCoord - Math.floor(xCoord);
 // A deterministic stand-in for uniform noise on [−0.5, 0.5), the same in every language.
-const hash = (k: number) => frac(Math.sin(k) * 43758.5453) - 0.5;
+const hash = (position: number) => frac(Math.sin(position) * 43758.5453) - 0.5;
 
 // The checksum of a run of numbers: entry k (from 0) weighted by 1 + k/length,
 // so a transposed or reordered result doesn't agree. Matrices are column-major.
 const weighted = (xs: ArrayLike<number>) => {
-  let s = 0;
-  for (let k = 0; k < xs.length; k++) s += (xs[k] ?? 0) * (1 + k / xs.length);
-  return s;
+  let scale = 0;
+  for (let position = 0; position < xs.length; position++)
+    scale += (xs[position] ?? 0) * (1 + position / xs.length);
+  return scale;
 };
 
 // 1,000 transforms: position 10·hash, scale 1.5 + hash, quaternion [x, y, z, w]
 // normalised from four hashes; transform i uses hash(10i + 1) to hash(10i + 10).
-const n = 1000;
-const at = (array: Float64Array, size: number, i: number) =>
-  array.subarray(size * i, size * i + size);
-const positions = Float64Array.from({ length: 3 * n }, (_, k) => {
-  const i = Math.floor(k / 3);
-  return 10 * hash(10 * i + 1 + (k % 3));
+const total = 1000;
+const at = (array: Float64Array, size: number, index: number) =>
+  array.subarray(size * index, size * index + size);
+const positions = Float64Array.from({ length: 3 * total }, (_, index) => {
+  const whole = Math.floor(index / 3);
+  return 10 * hash(10 * whole + 1 + (index % 3));
 });
-const scales = Float64Array.from({ length: 3 * n }, (_, k) => {
-  const i = Math.floor(k / 3);
-  return 1.5 + hash(10 * i + 4 + (k % 3));
+const scales = Float64Array.from({ length: 3 * total }, (_, index) => {
+  const whole = Math.floor(index / 3);
+  return 1.5 + hash(10 * whole + 4 + (index % 3));
 });
-const rotations = Float64Array.from({ length: 4 * n }, (_, k) => {
-  const i = Math.floor(k / 4);
-  return hash(10 * i + 7 + (k % 4));
+const rotations = Float64Array.from({ length: 4 * total }, (_, index) => {
+  const whole = Math.floor(index / 4);
+  return hash(10 * whole + 7 + (index % 4));
 });
-for (let i = 0; i < n; i++) Quaternion.normalize(at(rotations, 4, i), at(rotations, 4, i));
-const matrices = new Float64Array(16 * n);
-for (let i = 0; i < n; i++)
-  Matrix4.compose(at(matrices, 16, i), at(positions, 3, i), at(rotations, 4, i), at(scales, 3, i));
+for (let index = 0; index < total; index++)
+  Quaternion.normalize(at(rotations, 4, index), at(rotations, 4, index));
+const matrices = new Float64Array(16 * total);
+for (let index = 0; index < total; index++)
+  Matrix4.compose(
+    at(matrices, 16, index),
+    at(positions, 3, index),
+    at(rotations, 4, index),
+    at(scales, 3, index),
+  );
 // Views made once, so the timed loops don't allocate them.
-const positionViews = Array.makeBy(n, (i) => at(positions, 3, i));
-const scaleViews = Array.makeBy(n, (i) => at(scales, 3, i));
-const rotationViews = Array.makeBy(n, (i) => at(rotations, 4, i));
-const matrixViews = Array.makeBy(n, (i) => at(matrices, 16, i));
-const out = new Float64Array(16 * n);
-const outViews = Array.makeBy(n, (i) => at(out, 16, i));
-const outQuaternions = Array.makeBy(n, (i) => at(out, 4, i));
+const positionViews = Array.makeBy(total, (index) => at(positions, 3, index));
+const scaleViews = Array.makeBy(total, (index) => at(scales, 3, index));
+const rotationViews = Array.makeBy(total, (index) => at(rotations, 4, index));
+const matrixViews = Array.makeBy(total, (index) => at(matrices, 16, index));
+const out = new Float64Array(16 * total);
+const outViews = Array.makeBy(total, (index) => at(out, 16, index));
+const outQuaternions = Array.makeBy(total, (index) => at(out, 4, index));
 
 // 100,000 points: point j is hash(3j + 1), hash(3j + 2), hash(3j + 3).
 const points = 100_000;
 const cloud = Vector3Columns.make(points);
-for (let j = 0; j < points; j++) {
-  cloud.x[j] = hash(3 * j + 1);
-  cloud.y[j] = hash(3 * j + 2);
-  cloud.z[j] = hash(3 * j + 3);
+for (let innerIndex = 0; innerIndex < points; innerIndex++) {
+  cloud.x[innerIndex] = hash(3 * innerIndex + 1);
+  cloud.y[innerIndex] = hash(3 * innerIndex + 2);
+  cloud.z[innerIndex] = hash(3 * innerIndex + 3);
 }
 const moved = Vector3Columns.make(points);
 const interleaved = new Float64Array(3 * points);
 
 // A projectile with quadratic drag, and a damped oscillator.
 const drag = 0.02;
-const ball = Ode.fromSecondOrder((a, _x, v) => {
+const ball = Ode.fromSecondOrder((values, _x, vector) => {
   // `Math.sqrt`, as the Rust and Julia harnesses: V8 doesn't inline `Math.hypot`.
-  const speed = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-  a[0] = -drag * speed * v[0];
-  a[1] = -drag * speed * v[1] - 9.81;
-  a[2] = -drag * speed * v[2];
+  const speed = Math.sqrt(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
+  values[0] = -drag * speed * vector[0];
+  values[1] = -drag * speed * vector[1] - 9.81;
+  values[2] = -drag * speed * vector[2];
 }, 3);
-const oscillator = Ode.fromSecondOrder((a, x, v) => {
-  a[0] = -x[0] - 0.1 * v[0];
+const oscillator = Ode.fromSecondOrder((values, inputs, vector) => {
+  values[0] = -inputs[0] - 0.1 * vector[0];
 }, 1);
 const y6 = new Float64Array(6);
 const y2 = new Float64Array(2);
@@ -118,45 +125,52 @@ const field = new Float64Array(256 * 256);
 // 2,000 boxes: box i's min corner is 30·(hash(4i + 1 … 4i + 3) + ½), its size 0.75 + hash(4i + 4)/2.
 const count = 2000;
 const bounds = { min: Vector3Columns.make(count), max: Vector3Columns.make(count) };
-for (let i = 0; i < count; i++) {
-  const size = 0.75 + hash(4 * i + 4) / 2;
-  bounds.min.x[i] = 30 * (hash(4 * i + 1) + 0.5);
-  bounds.min.y[i] = 30 * (hash(4 * i + 2) + 0.5);
-  bounds.min.z[i] = 30 * (hash(4 * i + 3) + 0.5);
-  bounds.max.x[i] = (bounds.min.x[i] ?? 0) + size;
-  bounds.max.y[i] = (bounds.min.y[i] ?? 0) + size;
-  bounds.max.z[i] = (bounds.min.z[i] ?? 0) + size;
+for (let index = 0; index < count; index++) {
+  const size = 0.75 + hash(4 * index + 4) / 2;
+  bounds.min.x[index] = 30 * (hash(4 * index + 1) + 0.5);
+  bounds.min.y[index] = 30 * (hash(4 * index + 2) + 0.5);
+  bounds.min.z[index] = 30 * (hash(4 * index + 3) + 0.5);
+  bounds.max.x[index] = (bounds.min.x[index] ?? 0) + size;
+  bounds.max.y[index] = (bounds.min.y[index] ?? 0) + size;
+  bounds.max.z[index] = (bounds.min.z[index] ?? 0) + size;
 }
 const pairs = Broadphase.makePairs();
 const sweep = Broadphase.makeSweepAndPrune();
 
 // 10,000 capsules and boxes near the origin, each tested against the next (cyclically).
-const m = 10_000;
-const capsules = Array.makeBy(m, (i) => {
-  const k = 8 * i + 1;
-  const ax = hash(k);
-  const ay = hash(k + 1);
-  const az = hash(k + 2);
+const value = 10_000;
+const capsules = Array.makeBy(value, (index) => {
+  const sum = 8 * index + 1;
+  const ax = hash(sum);
+  const ay = hash(sum + 1);
+  const az = hash(sum + 2);
   return Narrowphase.makeCapsule(
     [ax, ay, az],
-    [ax + hash(k + 3), ay + hash(k + 4), az + hash(k + 5)],
-    0.1 + 0.1 * (hash(k + 6) + 0.5),
+    [ax + hash(sum + 3), ay + hash(sum + 4), az + hash(sum + 5)],
+    0.1 + 0.1 * (hash(sum + 6) + 0.5),
   );
 });
-const boxes = Array.makeBy(m, (i) => {
-  const k = 4 * i + 500_000;
-  const x = hash(k);
-  const y = hash(k + 1);
-  const z = hash(k + 2);
-  const r = 0.1 + 0.2 * (hash(k + 3) + 0.5);
-  return Float64Array.of(x - r, y - r, z - r, x + r, y + r, z + r);
+const boxes = Array.makeBy(value, (index) => {
+  const firstSum = 4 * index + 500_000;
+  const xCoord = hash(firstSum);
+  const yCoord = hash(firstSum + 1);
+  const zCoord = hash(firstSum + 2);
+  const secondSum = 0.1 + 0.2 * (hash(firstSum + 3) + 0.5);
+  return Float64Array.of(
+    xCoord - secondSum,
+    yCoord - secondSum,
+    zCoord - secondSum,
+    xCoord + secondSum,
+    yCoord + secondSum,
+    zCoord + secondSum,
+  );
 });
 const contact = Narrowphase.makeContact();
 
 // The scenes, run for a second first so their contacts have formed.
 const swinging = chain();
 const heaped = heap();
-for (let i = 0; i < 60; i++) {
+for (let index = 0; index < 60; index++) {
   Xpbd.step(swinging, 1 / 60);
   Xpbd.step(heaped, 1 / 60);
 }
@@ -174,16 +188,24 @@ const checked = (run: () => void, check: () => number): Case => ({
   },
 });
 // A run whose result is its own checksum.
-const summed = (f: () => number): Case => ({ run: f, value: () => Option.some(f()) });
-const timed = (f: () => void): Case => ({ run: f, value: Option.none });
+const summed = (transform: () => number): Case => ({
+  run: transform,
+  value: () => Option.some(transform()),
+});
+const timed = (transform: () => void): Case => ({ run: transform, value: Option.none });
 
 const cases: ReadonlyArray<readonly [string, Case]> = [
   [
     "geometry.compose",
     checked(
       () => {
-        for (let i = 0; i < n; i++)
-          Matrix4.compose(outViews[i], positionViews[i], rotationViews[i], scaleViews[i]);
+        for (let index = 0; index < total; index++)
+          Matrix4.compose(
+            outViews[index],
+            positionViews[index],
+            rotationViews[index],
+            scaleViews[index],
+          );
       },
       () => weighted(out),
     ),
@@ -192,8 +214,8 @@ const cases: ReadonlyArray<readonly [string, Case]> = [
     "geometry.multiply",
     checked(
       () => {
-        for (let i = 0; i < n; i++)
-          Matrix4.multiply(outViews[i], matrixViews[i], matrixViews[n - 1 - i]);
+        for (let index = 0; index < total; index++)
+          Matrix4.multiply(outViews[index], matrixViews[index], matrixViews[total - 1 - index]);
       },
       () => weighted(out),
     ),
@@ -202,7 +224,8 @@ const cases: ReadonlyArray<readonly [string, Case]> = [
     "geometry.invert",
     checked(
       () => {
-        for (let i = 0; i < n; i++) Matrix4.invert(outViews[i], matrixViews[i]);
+        for (let index = 0; index < total; index++)
+          Matrix4.invert(outViews[index], matrixViews[index]);
       },
       () => weighted(out),
     ),
@@ -211,10 +234,15 @@ const cases: ReadonlyArray<readonly [string, Case]> = [
     "geometry.slerp",
     checked(
       () => {
-        for (let i = 0; i < n; i++)
-          Quaternion.slerp(outQuaternions[i], rotationViews[i], rotationViews[n - 1 - i], 0.3);
+        for (let index = 0; index < total; index++)
+          Quaternion.slerp(
+            outQuaternions[index],
+            rotationViews[index],
+            rotationViews[total - 1 - index],
+            0.3,
+          );
       },
-      () => weighted(out.subarray(0, 4 * n)),
+      () => weighted(out.subarray(0, 4 * total)),
     ),
   ],
   [
@@ -240,7 +268,7 @@ const cases: ReadonlyArray<readonly [string, Case]> = [
     checked(
       () => {
         y6.set([0, 1, 0, 30, 8, 2]);
-        for (let i = 0; i < 1000; i++) Ode.rk4(y6, ball, y6, i * 1e-3, 1e-3);
+        for (let index = 0; index < 1000; index++) Ode.rk4(y6, ball, y6, index * 1e-3, 1e-3);
       },
       () => weighted(y6),
     ),
@@ -268,17 +296,22 @@ const cases: ReadonlyArray<readonly [string, Case]> = [
   [
     "noise.perlin3",
     timed(() => {
-      for (let j = 0; j < 256; j++)
-        for (let i = 0; i < 256; i++)
-          field[j * 256 + i] = Noise.perlin3(noise, i * 0.05, j * 0.05, 0.5);
+      for (let innerIndex = 0; innerIndex < 256; innerIndex++)
+        for (let index = 0; index < 256; index++)
+          field[innerIndex * 256 + index] = Noise.perlin3(
+            noise,
+            index * 0.05,
+            innerIndex * 0.05,
+            0.5,
+          );
     }),
   ],
   [
     "noise.simplex2",
     timed(() => {
-      for (let j = 0; j < 256; j++)
-        for (let i = 0; i < 256; i++)
-          field[j * 256 + i] = Noise.simplex2(noise, i * 0.05, j * 0.05);
+      for (let innerIndex = 0; innerIndex < 256; innerIndex++)
+        for (let index = 0; index < 256; index++)
+          field[innerIndex * 256 + index] = Noise.simplex2(noise, index * 0.05, innerIndex * 0.05);
     }),
   ],
   [
@@ -293,20 +326,21 @@ const cases: ReadonlyArray<readonly [string, Case]> = [
   [
     "narrowphase.capsuleCapsule",
     summed(() => {
-      let s = 0;
-      for (let i = 0; i < m; i++)
-        if (Narrowphase.capsuleCapsule(contact, capsules[i], capsules[(i + 1) % m]))
-          s += contact[3] ?? 0;
-      return s;
+      let scale = 0;
+      for (let index = 0; index < value; index++)
+        if (Narrowphase.capsuleCapsule(contact, capsules[index], capsules[(index + 1) % value]))
+          scale += contact[3] ?? 0;
+      return scale;
     }),
   ],
   [
     "narrowphase.boxBox",
     summed(() => {
-      let s = 0;
-      for (let i = 0; i < m; i++)
-        if (Narrowphase.boxBox(contact, boxes[i], boxes[(i + 1) % m])) s += contact[3] ?? 0;
-      return s;
+      let scale = 0;
+      for (let index = 0; index < value; index++)
+        if (Narrowphase.boxBox(contact, boxes[index], boxes[(index + 1) % value]))
+          scale += contact[3] ?? 0;
+      return scale;
     }),
   ],
   ["rigid.chain", timed(() => Xpbd.step(swinging, 1 / 60))],
@@ -318,11 +352,11 @@ Effect.runSync(
     Schema.encodeSync(Run)({
       library: "effect-physics",
       version: `${packageJson.version} (Node ${version})`,
-      results: Array.map(cases, ([name, c]) => ({
+      results: Array.map(cases, ([name, current]) => ({
         case: name,
         via: "effect-physics",
-        value: c.value(),
-        ms: measure(c.run),
+        value: current.value(),
+        ms: measure(current.run),
       })),
     }),
   ),

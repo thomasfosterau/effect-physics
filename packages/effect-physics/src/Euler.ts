@@ -31,53 +31,53 @@ export const Record = Schema.Struct({
 export type Record = typeof Record.Type;
 
 /** New angles (`f64` unless stated). */
-export const make = (x = 0, y = 0, z = 0, precision: Precision = "f64"): Euler => {
+export const make = (xCoord = 0, yCoord = 0, zCoord = 0, precision: Precision = "f64"): Euler => {
   const out = alloc(3, precision);
-  out[0] = x;
-  out[1] = y;
-  out[2] = z;
+  out[0] = xCoord;
+  out[1] = yCoord;
+  out[2] = zCoord;
   return out;
 };
 
-export const toRecord = (e: ReadonlyFloats, order: EulerOrder = "XYZ"): Record => ({
-  x: e[0],
-  y: e[1],
-  z: e[2],
+export const toRecord = (elements: ReadonlyFloats, order: EulerOrder = "XYZ"): Record => ({
+  x: elements[0],
+  y: elements[1],
+  z: elements[2],
   order,
 });
 
-export const fromRecord = (out: Euler, r: Record): Euler => {
-  out[0] = r.x;
-  out[1] = r.y;
-  out[2] = r.z;
+export const fromRecord = (out: Euler, result: Record): Euler => {
+  out[0] = result.x;
+  out[1] = result.y;
+  out[2] = result.z;
   return out;
 };
 
-const set = (out: Euler, x: number, y: number, z: number): Euler => {
-  out[0] = x;
-  out[1] = y;
-  out[2] = z;
+const set = (out: Euler, xCoord: number, yCoord: number, zCoord: number): Euler => {
+  out[0] = xCoord;
+  out[1] = yCoord;
+  out[2] = zCoord;
   return out;
 };
 
 // Beyond this, the middle rotation is ±90° and the outer two share an axis (gimbal lock).
-const notLocked = (v: number) => Math.abs(v) < 0.9999999;
+const notLocked = (vCoord: number) => Math.abs(vCoord) < 0.9999999;
 
 /** The angles, in `order`, of the rotation in the upper 3×3 of an unscaled column-major 4×4 matrix. */
 export const setFromRotationMatrix = (
   out: Euler,
-  m: ReadonlyFloats,
+  matrix: ReadonlyFloats,
   order: EulerOrder = "XYZ",
 ): Euler => {
-  const m11 = m[0],
-    m12 = m[4],
-    m13 = m[8];
-  const m21 = m[1],
-    m22 = m[5],
-    m23 = m[9];
-  const m31 = m[2],
-    m32 = m[6],
-    m33 = m[10];
+  const m11 = matrix[0],
+    m12 = matrix[4],
+    m13 = matrix[8];
+  const m21 = matrix[1],
+    m22 = matrix[5],
+    m23 = matrix[9];
+  const m31 = matrix[2],
+    m32 = matrix[6],
+    m33 = matrix[10];
   switch (order) {
     case "XYZ":
       return notLocked(m13)
@@ -112,10 +112,14 @@ const _q = Quaternion.make();
 /** The angles, in `order`, of the rotation of a unit quaternion. */
 export const setFromQuaternion = (
   out: Euler,
-  q: ReadonlyFloats,
+  quaternion: ReadonlyFloats,
   order: EulerOrder = "XYZ",
-): Euler => setFromRotationMatrix(out, Matrix4.makeRotationFromQuaternion(_m, q), order);
+): Euler => setFromRotationMatrix(out, Matrix4.makeRotationFromQuaternion(_m, quaternion), order);
 
-/** The same rotation as angles `e` in order `from`, expressed in order `to`. */
-export const reorder = (out: Euler, e: ReadonlyFloats, from: EulerOrder, to: EulerOrder): Euler =>
-  setFromQuaternion(out, Quaternion.setFromEuler(_q, e, from), to);
+/** The same rotation as angles `elements` in order `from`, expressed in order `to`. */
+export const reorder = (
+  out: Euler,
+  elements: ReadonlyFloats,
+  from: EulerOrder,
+  to: EulerOrder,
+): Euler => setFromQuaternion(out, Quaternion.setFromEuler(_q, elements, from), to);

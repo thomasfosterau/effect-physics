@@ -186,31 +186,31 @@ export interface Options {
   readonly velocitySolve?: boolean;
 }
 
-const emptyColumns = (n: number): Vector3Columns => ({
-  x: new Float64Array(n),
-  y: new Float64Array(n),
-  z: new Float64Array(n),
+const emptyColumns = (count: number): Vector3Columns => ({
+  x: new Float64Array(count),
+  y: new Float64Array(count),
+  z: new Float64Array(count),
 });
 
 /** An empty world. */
 export const make = (options: Options = {}): World => {
-  const n = options.capacity ?? 16;
+  const capacity = options.capacity ?? 16;
   const gravity = options.gravity ?? [0, -9.81, 0];
   const ground = options.ground ?? [0, 1, 0, 0];
   return {
     count: 0,
-    position: new Float64Array(3 * n),
-    orientation: new Float64Array(4 * n),
-    velocity: new Float64Array(3 * n),
-    angularVelocity: new Float64Array(3 * n),
-    previousPosition: new Float64Array(3 * n),
-    previousOrientation: new Float64Array(4 * n),
-    mass: new Float64Array(n),
-    inertia: new Float64Array(3 * n),
-    ends: new Float64Array(6 * n),
-    radius: new Float64Array(n),
-    restitution: new Float64Array(n),
-    impact: new Float64Array(n),
+    position: new Float64Array(3 * capacity),
+    orientation: new Float64Array(4 * capacity),
+    velocity: new Float64Array(3 * capacity),
+    angularVelocity: new Float64Array(3 * capacity),
+    previousPosition: new Float64Array(3 * capacity),
+    previousOrientation: new Float64Array(4 * capacity),
+    mass: new Float64Array(capacity),
+    inertia: new Float64Array(3 * capacity),
+    ends: new Float64Array(6 * capacity),
+    radius: new Float64Array(capacity),
+    restitution: new Float64Array(capacity),
+    impact: new Float64Array(capacity),
     joints: [],
     drives: [],
     distances: [],
@@ -233,7 +233,7 @@ export const make = (options: Options = {}): World => {
     contact2: new Float64Array(7),
     capsuleA: new Float64Array(7),
     capsuleB: new Float64Array(7),
-    bounds: { min: emptyColumns(n), max: emptyColumns(n) },
+    bounds: { min: emptyColumns(capacity), max: emptyColumns(capacity) },
     pairs: Broadphase.makePairs(),
     sweep: Broadphase.makeSweepAndPrune(),
   };
@@ -245,9 +245,9 @@ const grown = (array: Float64Array, length: number): Float64Array => {
   return next;
 };
 
-const reserve = (world: World, n: number): void => {
-  if (world.mass.length >= n) return;
-  const size = Math.max(n, world.mass.length * 2);
+const reserve = (world: World, count: number): void => {
+  if (world.mass.length >= count) return;
+  const size = Math.max(count, world.mass.length * 2);
   world.position = grown(world.position, 3 * size);
   world.orientation = grown(world.orientation, 4 * size);
   world.velocity = grown(world.velocity, 3 * size);
@@ -285,44 +285,44 @@ export interface CapsuleOptions {
  * near one of them.
  */
 export const addCapsule = (world: World, options: CapsuleOptions): number => {
-  const i = world.count;
-  reserve(world, i + 1);
+  const count = world.count;
+  reserve(world, count + 1);
   world.count++;
-  const { a, b, mass, radius: r } = options;
-  const ax = b[0] - a[0];
-  const ay = b[1] - a[1];
-  const az = b[2] - a[2];
+  const { a: first, b: second, mass, radius } = options;
+  const ax = second[0] - first[0];
+  const ay = second[1] - first[1];
+  const az = second[2] - first[2];
   const axisLength = hypot3(ax, ay, az);
-  const l = axisLength + r;
-  const along = 0.5 * mass * r * r;
-  const across = (mass * (3 * r * r + l * l)) / 12;
-  const k = 1 / axisLength;
+  const sum = axisLength + radius;
+  const along = 0.5 * mass * radius * radius;
+  const across = (mass * (3 * radius * radius + sum * sum)) / 12;
+  const quotient = 1 / axisLength;
   const long = axisLength > 1e-6;
-  const ux = long ? ax * k : 0;
-  const uy = long ? ay * k : 1;
-  const uz = long ? az * k : 0;
+  const ux = long ? ax * quotient : 0;
+  const uy = long ? ay * quotient : 1;
+  const uz = long ? az * quotient : 0;
   const finite = Number.isFinite(mass);
-  world.inertia[3 * i] = finite ? across + (along - across) * ux * ux : Infinity;
-  world.inertia[3 * i + 1] = finite ? across + (along - across) * uy * uy : Infinity;
-  world.inertia[3 * i + 2] = finite ? across + (along - across) * uz * uz : Infinity;
-  world.mass[i] = mass;
-  world.radius[i] = r;
-  world.restitution[i] = options.restitution ?? 0;
-  world.impact[i] = 0;
-  for (let c = 0; c < 3; c++) {
-    world.ends[6 * i + c] = a[c];
-    world.ends[6 * i + 3 + c] = b[c];
-    world.position[3 * i + c] = options.position[c];
-    world.previousPosition[3 * i + c] = options.position[c];
-    world.velocity[3 * i + c] = 0;
-    world.angularVelocity[3 * i + c] = 0;
+  world.inertia[3 * count] = finite ? across + (along - across) * ux * ux : Infinity;
+  world.inertia[3 * count + 1] = finite ? across + (along - across) * uy * uy : Infinity;
+  world.inertia[3 * count + 2] = finite ? across + (along - across) * uz * uz : Infinity;
+  world.mass[count] = mass;
+  world.radius[count] = radius;
+  world.restitution[count] = options.restitution ?? 0;
+  world.impact[count] = 0;
+  for (let code = 0; code < 3; code++) {
+    world.ends[6 * count + code] = first[code];
+    world.ends[6 * count + 3 + code] = second[code];
+    world.position[3 * count + code] = options.position[code];
+    world.previousPosition[3 * count + code] = options.position[code];
+    world.velocity[3 * count + code] = 0;
+    world.angularVelocity[3 * count + code] = 0;
   }
-  const q = options.orientation ?? [0, 0, 0, 1];
-  for (let c = 0; c < 4; c++) {
-    world.orientation[4 * i + c] = q[c];
-    world.previousOrientation[4 * i + c] = q[c];
+  const orientation = options.orientation ?? [0, 0, 0, 1];
+  for (let code = 0; code < 4; code++) {
+    world.orientation[4 * count + code] = orientation[code];
+    world.previousOrientation[4 * count + code] = orientation[code];
   }
-  return i;
+  return count;
 };
 
 /** Adds a sphere body: a capsule whose ends meet at its centre. */
@@ -356,19 +356,21 @@ const S_A = 49;
 const S_B = 59;
 const CONTACT = 13; // numbers per noted contact
 
-const isDynamic = (world: World, i: number): boolean => i >= 0 && world.mass[i] !== Infinity;
+const isDynamic = (world: World, index: number): boolean =>
+  index >= 0 && world.mass[index] !== Infinity;
 
 /**
  * `|v|` by the plain square root, for the contact kernels' displacements
  * (metres), whose squares neither overflow nor, above the 1e-9 cut-offs,
  * underflow: much cheaper than `hypot3`'s scaling.
  */
-const length3 = (x: number, y: number, z: number): number => Math.sqrt(x * x + y * y + z * z);
+const length3 = (xCoord: number, yCoord: number, zCoord: number): number =>
+  Math.sqrt(xCoord * xCoord + yCoord * yCoord + zCoord * zCoord);
 
 /** `v` rotated by `q`, written at `out[o]`: `v + 2w(u × v) + u × (2(u × v))`. */
 const rotate = (
   out: Floats,
-  o: number,
+  value: number,
   qx: number,
   qy: number,
   qz: number,
@@ -380,45 +382,55 @@ const rotate = (
   const tx = (qy * vz - qz * vy) * 2;
   const ty = (qz * vx - qx * vz) * 2;
   const tz = (qx * vy - qy * vx) * 2;
-  out[o] = vx + tx * qw + (qy * tz - qz * ty);
-  out[o + 1] = vy + ty * qw + (qz * tx - qx * tz);
-  out[o + 2] = vz + tz * qw + (qx * ty - qy * tx);
+  out[value] = vx + tx * qw + (qy * tz - qz * ty);
+  out[value + 1] = vy + ty * qw + (qz * tx - qx * tz);
+  out[value + 2] = vz + tz * qw + (qx * ty - qy * tx);
 };
 
-/** `v` rotated by body `i`'s orientation (from `q`), written at `out[o]`. */
+/** `vector` rotated by body `index`'s orientation (from `quaternion`), written at `out[o]`. */
 const rotateBy = (
   out: Floats,
-  o: number,
-  q: ReadonlyFloats,
-  i: number,
-  v: ReadonlyFloats,
+  value: number,
+  quaternion: ReadonlyFloats,
+  index: number,
+  vector: ReadonlyFloats,
   vo: number,
 ): void =>
-  rotate(out, o, q[4 * i], q[4 * i + 1], q[4 * i + 2], q[4 * i + 3], v[vo], v[vo + 1], v[vo + 2]);
+  rotate(
+    out,
+    value,
+    quaternion[4 * index],
+    quaternion[4 * index + 1],
+    quaternion[4 * index + 2],
+    quaternion[4 * index + 3],
+    vector[vo],
+    vector[vo + 1],
+    vector[vo + 2],
+  );
 
-/** Unit `q` turned by the small rotation vector `r` (`q + ½ r q`, renormalised), in place. */
-const spin = (q: Floats, o: number, rx: number, ry: number, rz: number): void => {
-  const qx = q[o];
-  const qy = q[o + 1];
-  const qz = q[o + 2];
-  const qw = q[o + 3];
-  const x = qx + 0.5 * (rx * qw + ry * qz - rz * qy);
-  const y = qy + 0.5 * (-rx * qz + ry * qw + rz * qx);
-  const z = qz + 0.5 * (rx * qy - ry * qx + rz * qw);
-  const w = qw + 0.5 * (-rx * qx - ry * qy - rz * qz);
+/** Unit `quaternion` turned by the small rotation vector `r` (`q + ½ r q`, renormalised), in place. */
+const spin = (quaternion: Floats, value: number, rx: number, ry: number, rz: number): void => {
+  const qx = quaternion[value];
+  const qy = quaternion[value + 1];
+  const qz = quaternion[value + 2];
+  const qw = quaternion[value + 3];
+  const sum = qx + 0.5 * (rx * qw + ry * qz - rz * qy);
+  const yCoord = qy + 0.5 * (-rx * qz + ry * qw + rz * qx);
+  const zCoord = qz + 0.5 * (rx * qy - ry * qx + rz * qw);
+  const wCoord = qw + 0.5 * (-rx * qx - ry * qy - rz * qz);
   // Near unit length, so the squares can neither overflow nor underflow.
-  const l = Math.sqrt(x * x + y * y + z * z + w * w);
-  const k = l > 0 ? 1 / l : 1;
-  q[o] = x * k;
-  q[o + 1] = y * k;
-  q[o + 2] = z * k;
-  q[o + 3] = w * k;
+  const root = Math.sqrt(sum * sum + yCoord * yCoord + zCoord * zCoord + wCoord * wCoord);
+  const quotient = root > 0 ? 1 / root : 1;
+  quaternion[value] = sum * quotient;
+  quaternion[value + 1] = yCoord * quotient;
+  quaternion[value + 2] = zCoord * quotient;
+  quaternion[value + 3] = wCoord * quotient;
 };
 
 /** `a ⊗ b`, written at `out[o]`. */
 const multiply = (
   out: Floats,
-  o: number,
+  value: number,
   ax: number,
   ay: number,
   az: number,
@@ -428,132 +440,137 @@ const multiply = (
   bz: number,
   bw: number,
 ): void => {
-  const w = aw * bw - ax * bx - ay * by - az * bz;
-  const x = aw * bx + ax * bw + ay * bz - az * by;
-  const y = aw * by - ax * bz + ay * bw + az * bx;
-  const z = aw * bz + ax * by - ay * bx + az * bw;
-  out[o] = x;
-  out[o + 1] = y;
-  out[o + 2] = z;
-  out[o + 3] = w;
+  const difference = aw * bw - ax * bx - ay * by - az * bz;
+  const xCoord = aw * bx + ax * bw + ay * bz - az * by;
+  const sum = aw * by - ax * bz + ay * bw + az * bx;
+  const zCoord = aw * bz + ax * by - ay * bx + az * bw;
+  out[value] = xCoord;
+  out[value + 1] = sum;
+  out[value + 2] = zCoord;
+  out[value + 3] = difference;
 };
 
 /** The rotation vector (axis × angle) of unit quaternion `q[qo]`, the short way round, at `out[o]`. */
-const rotationVector = (out: Floats, o: number, q: ReadonlyFloats, qo: number): void => {
-  const s = q[qo + 3] < 0 ? -1 : 1;
-  const x = q[qo];
-  const y = q[qo + 1];
-  const z = q[qo + 2];
-  const sin = hypot3(x, y, z);
+const rotationVector = (
+  out: Floats,
+  value: number,
+  quaternion: ReadonlyFloats,
+  qo: number,
+): void => {
+  const scale = quaternion[qo + 3] < 0 ? -1 : 1;
+  const xCoord = quaternion[qo];
+  const yCoord = quaternion[qo + 1];
+  const zCoord = quaternion[qo + 2];
+  const sin = hypot3(xCoord, yCoord, zCoord);
   if (sin < 1e-9) {
-    out[o] = 2 * s * x;
-    out[o + 1] = 2 * s * y;
-    out[o + 2] = 2 * s * z;
+    out[value] = 2 * scale * xCoord;
+    out[value + 1] = 2 * scale * yCoord;
+    out[value + 2] = 2 * scale * zCoord;
     return;
   }
-  const k = (2 * Math.atan2(sin, Math.abs(q[qo + 3]))) / sin;
-  out[o] = s * x * k;
-  out[o + 1] = s * y * k;
-  out[o + 2] = s * z * k;
+  const quotient = (2 * Math.atan2(sin, Math.abs(quaternion[qo + 3]))) / sin;
+  out[value] = scale * xCoord * quotient;
+  out[value + 1] = scale * yCoord * quotient;
+  out[value + 2] = scale * zCoord * quotient;
 };
 
 /**
- * Body `i`'s inverse inertia applied to world vector `v[vo]`, written at
+ * Body `index`'s inverse inertia applied to world vector `v[vo]`, written at
  * `out[o]`. A capsule's inertia is symmetric about its axis, so the work is
  * `v / I⊥ + (1 / I∥ − 1 / I⊥)(u · v) u` with `u` the axis in world space.
  */
 const inverseInertia = (
   world: World,
-  i: number,
+  index: number,
   out: Floats,
-  o: number,
-  v: ReadonlyFloats,
+  value: number,
+  vector: ReadonlyFloats,
   vo: number,
 ): void => {
   const inertia = world.inertia;
-  const ix = inertia[3 * i];
-  const iy = inertia[3 * i + 1];
-  const iz = inertia[3 * i + 2];
-  if (ix === iy) symmetric(world, i, out, o, v, vo, 2, ix, iz);
-  else if (iy === iz) symmetric(world, i, out, o, v, vo, 0, iy, ix);
-  else if (ix === iz) symmetric(world, i, out, o, v, vo, 1, ix, iy);
-  else general(world, i, out, o, v, vo);
+  const ix = inertia[3 * index];
+  const iy = inertia[3 * index + 1];
+  const iz = inertia[3 * index + 2];
+  if (ix === iy) symmetric(world, index, out, value, vector, vo, 2, ix, iz);
+  else if (iy === iz) symmetric(world, index, out, value, vector, vo, 0, iy, ix);
+  else if (ix === iz) symmetric(world, index, out, value, vector, vo, 1, ix, iy);
+  else general(world, index, out, value, vector, vo);
 };
 
 /** `inverseInertia` for a body whose own axis `axis` (0–2) has moment `along`, the other two `across`. */
 const symmetric = (
   world: World,
-  i: number,
+  index: number,
   out: Floats,
-  o: number,
-  v: ReadonlyFloats,
+  value: number,
+  vector: ReadonlyFloats,
   vo: number,
   axis: number,
   across: number,
   along: number,
 ): void => {
-  const vx = v[vo];
-  const vy = v[vo + 1];
-  const vz = v[vo + 2];
-  const k = 1 / across;
-  const extra = 1 / along - k;
+  const vx = vector[vo];
+  const vy = vector[vo + 1];
+  const vz = vector[vo + 2];
+  const quotient = 1 / across;
+  const extra = 1 / along - quotient;
   if (extra === 0) {
-    out[o] = vx * k;
-    out[o + 1] = vy * k;
-    out[o + 2] = vz * k;
+    out[value] = vx * quotient;
+    out[value + 1] = vy * quotient;
+    out[value + 2] = vz * quotient;
     return;
   }
   // The body's own axis in world space: a column of its rotation matrix.
-  const q = world.orientation;
-  const x = q[4 * i];
-  const y = q[4 * i + 1];
-  const z = q[4 * i + 2];
-  const w = q[4 * i + 3];
-  let ux = 1 - 2 * (y * y + z * z);
-  let uy = 2 * (x * y + w * z);
-  let uz = 2 * (x * z - w * y);
+  const orientation = world.orientation;
+  const xCoord = orientation[4 * index];
+  const yCoord = orientation[4 * index + 1];
+  const zCoord = orientation[4 * index + 2];
+  const wCoord = orientation[4 * index + 3];
+  let ux = 1 - 2 * (yCoord * yCoord + zCoord * zCoord);
+  let uy = 2 * (xCoord * yCoord + wCoord * zCoord);
+  let uz = 2 * (xCoord * zCoord - wCoord * yCoord);
   if (axis === 1) {
-    ux = 2 * (x * y - w * z);
-    uy = 1 - 2 * (x * x + z * z);
-    uz = 2 * (y * z + w * x);
+    ux = 2 * (xCoord * yCoord - wCoord * zCoord);
+    uy = 1 - 2 * (xCoord * xCoord + zCoord * zCoord);
+    uz = 2 * (yCoord * zCoord + wCoord * xCoord);
   } else if (axis === 2) {
-    ux = 2 * (x * z + w * y);
-    uy = 2 * (y * z - w * x);
-    uz = 1 - 2 * (x * x + y * y);
+    ux = 2 * (xCoord * zCoord + wCoord * yCoord);
+    uy = 2 * (yCoord * zCoord - wCoord * xCoord);
+    uz = 1 - 2 * (xCoord * xCoord + yCoord * yCoord);
   }
-  const d = (ux * vx + uy * vy + uz * vz) * extra;
-  out[o] = vx * k + ux * d;
-  out[o + 1] = vy * k + uy * d;
-  out[o + 2] = vz * k + uz * d;
+  const product = (ux * vx + uy * vy + uz * vz) * extra;
+  out[value] = vx * quotient + ux * product;
+  out[value + 1] = vy * quotient + uy * product;
+  out[value + 2] = vz * quotient + uz * product;
 };
 
 /** `inverseInertia` for any principal moments: into the body's frame, scaled, and back. */
 const general = (
   world: World,
-  i: number,
+  index: number,
   out: Floats,
-  o: number,
-  v: ReadonlyFloats,
+  value: number,
+  vector: ReadonlyFloats,
   vo: number,
 ): void => {
-  const q = world.orientation;
-  const qx = q[4 * i];
-  const qy = q[4 * i + 1];
-  const qz = q[4 * i + 2];
-  const qw = q[4 * i + 3];
-  const s = world.scratch;
-  rotate(s, S_T, -qx, -qy, -qz, qw, v[vo], v[vo + 1], v[vo + 2]);
+  const orientation = world.orientation;
+  const qx = orientation[4 * index];
+  const qy = orientation[4 * index + 1];
+  const qz = orientation[4 * index + 2];
+  const qw = orientation[4 * index + 3];
+  const scratch = world.scratch;
+  rotate(scratch, S_T, -qx, -qy, -qz, qw, vector[vo], vector[vo + 1], vector[vo + 2]);
   const inertia = world.inertia;
   rotate(
     out,
-    o,
+    value,
     qx,
     qy,
     qz,
     qw,
-    s[S_T] / inertia[3 * i],
-    s[S_T + 1] / inertia[3 * i + 1],
-    s[S_T + 2] / inertia[3 * i + 2],
+    scratch[S_T] / inertia[3 * index],
+    scratch[S_T + 1] / inertia[3 * index + 1],
+    scratch[S_T + 2] / inertia[3 * index + 2],
   );
 };
 
@@ -562,26 +579,35 @@ const general = (
  * `r` (both in scratch), or for a pure turn about `n` when `ro` is negative.
  * Leaves the body's turn per unit impulse, I⁻¹ (r × n) or I⁻¹ n, at `ko`.
  */
-const weight = (world: World, i: number, ro: number, no: number, ko: number): number => {
-  if (!isDynamic(world, i)) return 0;
-  const s = world.scratch;
+const weight = (world: World, index: number, ro: number, no: number, ko: number): number => {
+  if (!isDynamic(world, index)) return 0;
+  const scratch = world.scratch;
   if (ro < 0) {
-    inverseInertia(world, i, s, ko, s, no);
-    return s[no] * s[ko] + s[no + 1] * s[ko + 1] + s[no + 2] * s[ko + 2];
+    inverseInertia(world, index, scratch, ko, scratch, no);
+    return (
+      scratch[no] * scratch[ko] +
+      scratch[no + 1] * scratch[ko + 1] +
+      scratch[no + 2] * scratch[ko + 2]
+    );
   }
   // rn = r × n
-  s[S_V] = s[ro + 1] * s[no + 2] - s[ro + 2] * s[no + 1];
-  s[S_V + 1] = s[ro + 2] * s[no] - s[ro] * s[no + 2];
-  s[S_V + 2] = s[ro] * s[no + 1] - s[ro + 1] * s[no];
-  inverseInertia(world, i, s, ko, s, S_V);
-  return 1 / world.mass[i] + (s[S_V] * s[ko] + s[S_V + 1] * s[ko + 1] + s[S_V + 2] * s[ko + 2]);
+  scratch[S_V] = scratch[ro + 1] * scratch[no + 2] - scratch[ro + 2] * scratch[no + 1];
+  scratch[S_V + 1] = scratch[ro + 2] * scratch[no] - scratch[ro] * scratch[no + 2];
+  scratch[S_V + 2] = scratch[ro] * scratch[no + 1] - scratch[ro + 1] * scratch[no];
+  inverseInertia(world, index, scratch, ko, scratch, S_V);
+  return (
+    1 / world.mass[index] +
+    (scratch[S_V] * scratch[ko] +
+      scratch[S_V + 1] * scratch[ko + 1] +
+      scratch[S_V + 2] * scratch[ko + 2])
+  );
 };
 
 /** `r × p` (both in scratch), written at `S_W`. */
-const crossInto = (s: Float64Array, ro: number, po: number): void => {
-  s[S_W] = s[ro + 1] * s[po + 2] - s[ro + 2] * s[po + 1];
-  s[S_W + 1] = s[ro + 2] * s[po] - s[ro] * s[po + 2];
-  s[S_W + 2] = s[ro] * s[po + 1] - s[ro + 1] * s[po];
+const crossInto = (scale: Float64Array, ro: number, po: number): void => {
+  scale[S_W] = scale[ro + 1] * scale[po + 2] - scale[ro + 2] * scale[po + 1];
+  scale[S_W + 1] = scale[ro + 2] * scale[po] - scale[ro] * scale[po + 2];
+  scale[S_W + 2] = scale[ro] * scale[po + 1] - scale[ro + 1] * scale[po];
 };
 
 /**
@@ -599,21 +625,21 @@ const correction = (
   compliance: number,
   limit: number,
 ): boolean => {
-  const s = world.scratch;
-  s[S_L] = 0;
-  const c = length3(s[S_C], s[S_C + 1], s[S_C + 2]);
-  if (c < 1e-9) return false;
-  const k = 1 / c;
-  s[S_N] = s[S_C] * k;
-  s[S_N + 1] = s[S_C + 1] * k;
-  s[S_N + 2] = s[S_C + 2] * k;
-  const w = weight(world, b1, r1, S_N, S_K1) + weight(world, b2, r2, S_N, S_K2);
-  if (w <= 0) return false;
-  const lambda = Math.min(c / (w + compliance), limit);
-  s[S_L] = lambda;
-  s[S_P] = s[S_N] * lambda;
-  s[S_P + 1] = s[S_N + 1] * lambda;
-  s[S_P + 2] = s[S_N + 2] * lambda;
+  const scratch = world.scratch;
+  scratch[S_L] = 0;
+  const length3Value = length3(scratch[S_C], scratch[S_C + 1], scratch[S_C + 2]);
+  if (length3Value < 1e-9) return false;
+  const quotient = 1 / length3Value;
+  scratch[S_N] = scratch[S_C] * quotient;
+  scratch[S_N + 1] = scratch[S_C + 1] * quotient;
+  scratch[S_N + 2] = scratch[S_C + 2] * quotient;
+  const sum = weight(world, b1, r1, S_N, S_K1) + weight(world, b2, r2, S_N, S_K2);
+  if (sum <= 0) return false;
+  const lambda = Math.min(length3Value / (sum + compliance), limit);
+  scratch[S_L] = lambda;
+  scratch[S_P] = scratch[S_N] * lambda;
+  scratch[S_P + 1] = scratch[S_N + 1] * lambda;
+  scratch[S_P + 2] = scratch[S_N + 2] * lambda;
   return true;
 };
 
@@ -631,103 +657,138 @@ const applyPositional = (
   limit = Infinity,
 ): void => {
   if (!correction(world, b1, S_R1, b2, S_R2, compliance, limit)) return;
-  const s = world.scratch;
+  const scratch = world.scratch;
   const position = world.position;
   if (isDynamic(world, b1)) {
-    const m = 1 / world.mass[b1];
-    position[3 * b1] += s[S_P] * m;
-    position[3 * b1 + 1] += s[S_P + 1] * m;
-    position[3 * b1 + 2] += s[S_P + 2] * m;
-    const l = s[S_L];
-    spin(world.orientation, 4 * b1, s[S_K1] * l, s[S_K1 + 1] * l, s[S_K1 + 2] * l);
+    const quotient = 1 / world.mass[b1];
+    position[3 * b1] += scratch[S_P] * quotient;
+    position[3 * b1 + 1] += scratch[S_P + 1] * quotient;
+    position[3 * b1 + 2] += scratch[S_P + 2] * quotient;
+    const length = scratch[S_L];
+    spin(
+      world.orientation,
+      4 * b1,
+      scratch[S_K1] * length,
+      scratch[S_K1 + 1] * length,
+      scratch[S_K1 + 2] * length,
+    );
   }
   if (isDynamic(world, b2)) {
-    const m = 1 / world.mass[b2];
-    position[3 * b2] -= s[S_P] * m;
-    position[3 * b2 + 1] -= s[S_P + 1] * m;
-    position[3 * b2 + 2] -= s[S_P + 2] * m;
-    const l = -s[S_L];
-    spin(world.orientation, 4 * b2, s[S_K2] * l, s[S_K2 + 1] * l, s[S_K2 + 2] * l);
+    const quotient = 1 / world.mass[b2];
+    position[3 * b2] -= scratch[S_P] * quotient;
+    position[3 * b2 + 1] -= scratch[S_P + 1] * quotient;
+    position[3 * b2 + 2] -= scratch[S_P + 2] * quotient;
+    const length = -scratch[S_L];
+    spin(
+      world.orientation,
+      4 * b2,
+      scratch[S_K2] * length,
+      scratch[S_K2 + 1] * length,
+      scratch[S_K2 + 2] * length,
+    );
   }
 };
 
 /** Turns body `b1` by the rotation vector at `S_C` and `b2` the other way, shared by their inertia. */
 const applyAngular = (world: World, b1: number, b2: number, compliance: number): void => {
   if (!correction(world, b1, -1, b2, -1, compliance, Infinity)) return;
-  const s = world.scratch;
-  const l = s[S_L];
+  const scratch = world.scratch;
+  const length = scratch[S_L];
   if (isDynamic(world, b1))
-    spin(world.orientation, 4 * b1, s[S_K1] * l, s[S_K1 + 1] * l, s[S_K1 + 2] * l);
+    spin(
+      world.orientation,
+      4 * b1,
+      scratch[S_K1] * length,
+      scratch[S_K1 + 1] * length,
+      scratch[S_K1 + 2] * length,
+    );
   if (isDynamic(world, b2))
-    spin(world.orientation, 4 * b2, -s[S_K2] * l, -s[S_K2 + 1] * l, -s[S_K2 + 2] * l);
+    spin(
+      world.orientation,
+      4 * b2,
+      -scratch[S_K2] * length,
+      -scratch[S_K2 + 1] * length,
+      -scratch[S_K2 + 2] * length,
+    );
 };
 
 /** How far a drive closes its error in one substep `h`: a spring of natural frequency ω, implicitly. */
 const driveFraction = (omega: number, h: number): number => {
-  const k = omega * omega * h * h;
-  return k / (1 + k);
+  const product = omega * omega * h * h;
+  return product / (1 + product);
 };
 
 /**
  * A muscle's compliance over one substep (α / h², the inverse of k h²):
  * with a load, k = load · ω²; without, chosen so the drive closes the
- * fraction a spring of ω would on the two bodies alone, whose weight is `w`.
+ * fraction a spring of ω would on the two bodies alone, whose weight is `wCoord`.
  */
-const muscleCompliance = (muscle: Muscle, h: number, w: number): number =>
+const muscleCompliance = (muscle: Muscle, h: number, wCoord: number): number =>
   muscle.load !== undefined
     ? 1 / (muscle.load * muscle.omega * muscle.omega * h * h)
-    : (w * (1 - driveFraction(muscle.omega, h))) / driveFraction(muscle.omega, h);
+    : (wCoord * (1 - driveFraction(muscle.omega, h))) / driveFraction(muscle.omega, h);
 
 /** The orientation of child relative to parent, `conj(qp) ⊗ qc`, at `S_Q2`. */
 const relative = (world: World, parent: number, child: number): void => {
-  const q = world.orientation;
-  const p = 4 * parent;
-  const c = 4 * child;
+  const orientation = world.orientation;
+  const firstProduct = 4 * parent;
+  const secondProduct = 4 * child;
   multiply(
     world.scratch,
     S_Q2,
-    -q[p],
-    -q[p + 1],
-    -q[p + 2],
-    q[p + 3],
-    q[c],
-    q[c + 1],
-    q[c + 2],
-    q[c + 3],
+    -orientation[firstProduct],
+    -orientation[firstProduct + 1],
+    -orientation[firstProduct + 2],
+    orientation[firstProduct + 3],
+    orientation[secondProduct],
+    orientation[secondProduct + 1],
+    orientation[secondProduct + 2],
+    orientation[secondProduct + 3],
   );
 };
 
 const solveMuscle = (world: World, joint: Joint, h: number): void => {
-  const { child: c, parent: p } = joint;
-  const s = world.scratch;
-  const q = world.orientation;
-  const t = joint.target;
+  const { child, parent } = joint;
+  const scratch = world.scratch;
+  const orientation = world.orientation;
+  const target = joint.target;
   // want = qp ⊗ target; err = rotationVector(want ⊗ conj(qc))
-  multiply(s, S_Q1, q[4 * p], q[4 * p + 1], q[4 * p + 2], q[4 * p + 3], t[0], t[1], t[2], t[3]);
   multiply(
-    s,
-    S_Q3,
-    s[S_Q1],
-    s[S_Q1 + 1],
-    s[S_Q1 + 2],
-    s[S_Q1 + 3],
-    -q[4 * c],
-    -q[4 * c + 1],
-    -q[4 * c + 2],
-    q[4 * c + 3],
+    scratch,
+    S_Q1,
+    orientation[4 * parent],
+    orientation[4 * parent + 1],
+    orientation[4 * parent + 2],
+    orientation[4 * parent + 3],
+    target[0],
+    target[1],
+    target[2],
+    target[3],
   );
-  rotationVector(s, S_C, s, S_Q3);
-  const e = hypot3(s[S_C], s[S_C + 1], s[S_C + 2]);
-  if (e <= 1e-9) return;
-  const k = 1 / e;
-  s[S_N] = s[S_C] * k;
-  s[S_N + 1] = s[S_C + 1] * k;
-  s[S_N + 2] = s[S_C + 2] * k;
-  const w = weight(world, p, -1, S_N, S_U) + weight(world, c, -1, S_N, S_U);
-  s[S_C] = -s[S_C];
-  s[S_C + 1] = -s[S_C + 1];
-  s[S_C + 2] = -s[S_C + 2];
-  applyAngular(world, p, c, muscleCompliance(joint.muscle, h, w));
+  multiply(
+    scratch,
+    S_Q3,
+    scratch[S_Q1],
+    scratch[S_Q1 + 1],
+    scratch[S_Q1 + 2],
+    scratch[S_Q1 + 3],
+    -orientation[4 * child],
+    -orientation[4 * child + 1],
+    -orientation[4 * child + 2],
+    orientation[4 * child + 3],
+  );
+  rotationVector(scratch, S_C, scratch, S_Q3);
+  const hypot3Value = hypot3(scratch[S_C], scratch[S_C + 1], scratch[S_C + 2]);
+  if (hypot3Value <= 1e-9) return;
+  const quotient = 1 / hypot3Value;
+  scratch[S_N] = scratch[S_C] * quotient;
+  scratch[S_N + 1] = scratch[S_C + 1] * quotient;
+  scratch[S_N + 2] = scratch[S_C + 2] * quotient;
+  const sum = weight(world, parent, -1, S_N, S_U) + weight(world, child, -1, S_N, S_U);
+  scratch[S_C] = -scratch[S_C];
+  scratch[S_C + 1] = -scratch[S_C + 1];
+  scratch[S_C + 2] = -scratch[S_C + 2];
+  applyAngular(world, parent, child, muscleCompliance(joint.muscle, h, sum));
 };
 
 const solveHinge = (
@@ -735,44 +796,44 @@ const solveHinge = (
   joint: Joint,
   hinge: { readonly axis: ReadonlyFloats; readonly min: number; readonly max: number },
 ): void => {
-  const { child: c, parent: p } = joint;
-  const s = world.scratch;
-  const q = world.orientation;
+  const { child, parent } = joint;
+  const scratch = world.scratch;
+  const orientation = world.orientation;
   const axis = hinge.axis;
   // Align the child's hinge axis with the parent's: turn by a1 × a2.
-  rotateBy(s, S_R1, q, p, axis, 0);
-  rotateBy(s, S_R2, q, c, axis, 0);
-  s[S_C] = s[S_R1 + 1] * s[S_R2 + 2] - s[S_R1 + 2] * s[S_R2 + 1];
-  s[S_C + 1] = s[S_R1 + 2] * s[S_R2] - s[S_R1] * s[S_R2 + 2];
-  s[S_C + 2] = s[S_R1] * s[S_R2 + 1] - s[S_R1 + 1] * s[S_R2];
-  applyAngular(world, p, c, 0);
+  rotateBy(scratch, S_R1, orientation, parent, axis, 0);
+  rotateBy(scratch, S_R2, orientation, child, axis, 0);
+  scratch[S_C] = scratch[S_R1 + 1] * scratch[S_R2 + 2] - scratch[S_R1 + 2] * scratch[S_R2 + 1];
+  scratch[S_C + 1] = scratch[S_R1 + 2] * scratch[S_R2] - scratch[S_R1] * scratch[S_R2 + 2];
+  scratch[S_C + 2] = scratch[S_R1] * scratch[S_R2 + 1] - scratch[S_R1 + 1] * scratch[S_R2];
+  applyAngular(world, parent, child, 0);
   // The angle about the hinge, from rest, held within its range.
-  relative(world, p, c);
-  rotationVector(s, S_C, s, S_Q2);
-  const angle = s[S_C] * axis[0] + s[S_C + 1] * axis[1] + s[S_C + 2] * axis[2];
+  relative(world, parent, child);
+  rotationVector(scratch, S_C, scratch, S_Q2);
+  const angle = scratch[S_C] * axis[0] + scratch[S_C + 1] * axis[1] + scratch[S_C + 2] * axis[2];
   const clamped = Math.min(hinge.max, Math.max(hinge.min, angle));
   if (clamped === angle) return;
-  rotateBy(s, S_C, q, p, axis, 0);
+  rotateBy(scratch, S_C, orientation, parent, axis, 0);
   const over = angle - clamped;
-  s[S_C] *= over;
-  s[S_C + 1] *= over;
-  s[S_C + 2] *= over;
-  applyAngular(world, p, c, 0);
+  scratch[S_C] *= over;
+  scratch[S_C + 1] *= over;
+  scratch[S_C + 2] *= over;
+  applyAngular(world, parent, child, 0);
 };
 
 const solveCone = (world: World, joint: Joint, cone: number): void => {
-  const { child: c, parent: p } = joint;
-  const s = world.scratch;
-  relative(world, p, c);
-  rotationVector(s, S_R1, s, S_Q2);
-  const angle = hypot3(s[S_R1], s[S_R1 + 1], s[S_R1 + 2]);
+  const { child, parent } = joint;
+  const scratch = world.scratch;
+  relative(world, parent, child);
+  rotationVector(scratch, S_R1, scratch, S_Q2);
+  const angle = hypot3(scratch[S_R1], scratch[S_R1 + 1], scratch[S_R1 + 2]);
   if (angle <= cone) return;
-  rotateBy(s, S_C, world.orientation, p, s, S_R1);
-  const k = (angle - cone) / angle;
-  s[S_C] *= k;
-  s[S_C + 1] *= k;
-  s[S_C + 2] *= k;
-  applyAngular(world, p, c, 0);
+  rotateBy(scratch, S_C, world.orientation, parent, scratch, S_R1);
+  const quotient = (angle - cone) / angle;
+  scratch[S_C] *= quotient;
+  scratch[S_C + 1] *= quotient;
+  scratch[S_C + 2] *= quotient;
+  applyAngular(world, parent, child, 0);
 };
 
 /** Sets `S_R1`/`S_R2` to the anchors' offsets and `S_C` to the gap from body 1's anchor to body 2's. */
@@ -783,29 +844,29 @@ const anchors = (
   b2: number,
   local2: ReadonlyFloats,
 ): void => {
-  const s = world.scratch;
-  const x = world.position;
+  const scratch = world.scratch;
+  const position = world.position;
   anchor(world, b1, local1, S_R1);
   anchor(world, b2, local2, S_R2);
-  const p1x = b1 >= 0 ? x[3 * b1] : 0;
-  const p1y = b1 >= 0 ? x[3 * b1 + 1] : 0;
-  const p1z = b1 >= 0 ? x[3 * b1 + 2] : 0;
-  const p2x = b2 >= 0 ? x[3 * b2] : 0;
-  const p2y = b2 >= 0 ? x[3 * b2 + 1] : 0;
-  const p2z = b2 >= 0 ? x[3 * b2 + 2] : 0;
-  s[S_C] = p2x + s[S_R2] - (p1x + s[S_R1]);
-  s[S_C + 1] = p2y + s[S_R2 + 1] - (p1y + s[S_R1 + 1]);
-  s[S_C + 2] = p2z + s[S_R2 + 2] - (p1z + s[S_R1 + 2]);
+  const p1x = b1 >= 0 ? position[3 * b1] : 0;
+  const p1y = b1 >= 0 ? position[3 * b1 + 1] : 0;
+  const p1z = b1 >= 0 ? position[3 * b1 + 2] : 0;
+  const p2x = b2 >= 0 ? position[3 * b2] : 0;
+  const p2y = b2 >= 0 ? position[3 * b2 + 1] : 0;
+  const p2z = b2 >= 0 ? position[3 * b2 + 2] : 0;
+  scratch[S_C] = p2x + scratch[S_R2] - (p1x + scratch[S_R1]);
+  scratch[S_C + 1] = p2y + scratch[S_R2 + 1] - (p1y + scratch[S_R1 + 1]);
+  scratch[S_C + 2] = p2z + scratch[S_R2 + 2] - (p1z + scratch[S_R1 + 2]);
 };
 
-/** A point given in body `b`'s frame as an offset from its centre in world axes (a world point for −1). */
-const anchor = (world: World, b: number, local: ReadonlyFloats, o: number): void => {
-  const s = world.scratch;
-  if (b >= 0) rotateBy(s, o, world.orientation, b, local, 0);
+/** A point given in body `bound`'s frame as an offset from its centre in world axes (a world point for −1). */
+const anchor = (world: World, bound: number, local: ReadonlyFloats, value: number): void => {
+  const scratch = world.scratch;
+  if (bound >= 0) rotateBy(scratch, value, world.orientation, bound, local, 0);
   else {
-    s[o] = local[0];
-    s[o + 1] = local[1];
-    s[o + 2] = local[2];
+    scratch[value] = local[0];
+    scratch[value + 1] = local[1];
+    scratch[value + 2] = local[2];
   }
 };
 
@@ -818,96 +879,109 @@ const solveJoint = (world: World, joint: Joint, h: number): void => {
   applyPositional(world, joint.parent, joint.child, 0);
 };
 
-const solveDistance = (world: World, d: Distance, h: number): void => {
-  anchors(world, d.a, d.pointA, d.b, d.pointB);
-  const s = world.scratch;
-  const gap = hypot3(s[S_C], s[S_C + 1], s[S_C + 2]);
+const solveDistance = (world: World, distance: Distance, h: number): void => {
+  anchors(world, distance.a, distance.pointA, distance.b, distance.pointB);
+  const scratch = world.scratch;
+  const gap = hypot3(scratch[S_C], scratch[S_C + 1], scratch[S_C + 2]);
   if (gap < 1e-12) return;
-  const k = (gap - d.length) / gap;
-  s[S_C] *= k;
-  s[S_C + 1] *= k;
-  s[S_C + 2] *= k;
-  applyPositional(world, d.a, d.b, d.compliance / (h * h));
+  const quotient = (gap - distance.length) / gap;
+  scratch[S_C] *= quotient;
+  scratch[S_C + 1] *= quotient;
+  scratch[S_C + 2] *= quotient;
+  applyPositional(world, distance.a, distance.b, distance.compliance / (h * h));
 };
 
 const solveDrive = (world: World, drive: Drive, h: number): void => {
   const { muscle } = drive;
   if (muscle.omega <= 0) return;
-  const b = drive.body;
-  const s = world.scratch;
+  const body = drive.body;
+  const scratch = world.scratch;
   const w2 = muscle.omega * muscle.omega * h * h;
-  const mass = drive.mass ?? world.mass[b];
-  const I = world.inertia;
-  const inertia = drive.inertia ?? (I[3 * b] + I[3 * b + 1] + I[3 * b + 2]) / 3;
-  const x = world.position;
-  for (let c = 0; c < 3; c++) {
-    s[S_R1 + c] = 0;
-    s[S_R2 + c] = 0;
-    s[S_C + c] = drive.position[c] - x[3 * b + c];
+  const mass = drive.mass ?? world.mass[body];
+  const worldInertia = world.inertia;
+  const inertia =
+    drive.inertia ??
+    (worldInertia[3 * body] + worldInertia[3 * body + 1] + worldInertia[3 * body + 2]) / 3;
+  const position = world.position;
+  for (let code = 0; code < 3; code++) {
+    scratch[S_R1 + code] = 0;
+    scratch[S_R2 + code] = 0;
+    scratch[S_C + code] = drive.position[code] - position[3 * body + code];
   }
-  applyPositional(world, b, -1, 1 / (mass * w2));
-  const q = world.orientation;
-  const t = drive.orientation;
-  multiply(s, S_Q1, t[0], t[1], t[2], t[3], -q[4 * b], -q[4 * b + 1], -q[4 * b + 2], q[4 * b + 3]);
-  rotationVector(s, S_C, s, S_Q1);
-  applyAngular(world, b, -1, 1 / (inertia * w2));
+  applyPositional(world, body, -1, 1 / (mass * w2));
+  const firstOrientation = world.orientation;
+  const secondOrientation = drive.orientation;
+  multiply(
+    scratch,
+    S_Q1,
+    secondOrientation[0],
+    secondOrientation[1],
+    secondOrientation[2],
+    secondOrientation[3],
+    -firstOrientation[4 * body],
+    -firstOrientation[4 * body + 1],
+    -firstOrientation[4 * body + 2],
+    firstOrientation[4 * body + 3],
+  );
+  rotationVector(scratch, S_C, scratch, S_Q1);
+  applyAngular(world, body, -1, 1 / (inertia * w2));
 };
 
-/** One end of body `b` (offset `end` into `world.ends`) against the ground, with static friction. */
-const solveGround = (world: World, ground: ReadonlyFloats, b: number, end: number): void => {
-  const s = world.scratch;
-  const x = world.position;
+/** One end of body `bound` (offset `end` into `world.ends`) against the ground, with static friction. */
+const solveGround = (world: World, ground: ReadonlyFloats, bound: number, end: number): void => {
+  const scratch = world.scratch;
+  const position = world.position;
   const ends = world.ends;
-  rotateBy(s, S_R1, world.orientation, b, ends, end);
+  rotateBy(scratch, S_R1, world.orientation, bound, ends, end);
   const nx = ground[0];
   const ny = ground[1];
   const nz = ground[2];
   const height =
-    nx * (x[3 * b] + s[S_R1]) +
-    ny * (x[3 * b + 1] + s[S_R1 + 1]) +
-    nz * (x[3 * b + 2] + s[S_R1 + 2]) +
+    nx * (position[3 * bound] + scratch[S_R1]) +
+    ny * (position[3 * bound + 1] + scratch[S_R1 + 1]) +
+    nz * (position[3 * bound + 2] + scratch[S_R1 + 2]) +
     ground[3];
-  const depth = world.radius[b] - height;
+  const depth = world.radius[bound] - height;
   if (depth <= 0) return;
-  s[S_C] = nx * depth;
-  s[S_C + 1] = ny * depth;
-  s[S_C + 2] = nz * depth;
+  scratch[S_C] = nx * depth;
+  scratch[S_C + 1] = ny * depth;
+  scratch[S_C + 2] = nz * depth;
   if (world.firstPass)
     hit(
       world,
-      b,
+      bound,
       -1,
       nx,
       ny,
       nz,
-      x[3 * b] + s[S_R1],
-      x[3 * b + 1] + s[S_R1 + 1],
-      x[3 * b + 2] + s[S_R1 + 2],
+      position[3 * bound] + scratch[S_R1],
+      position[3 * bound + 1] + scratch[S_R1 + 1],
+      position[3 * bound + 2] + scratch[S_R1 + 2],
     );
-  applyPositional(world, b, -1, 0);
-  const normal = s[S_L];
+  applyPositional(world, bound, -1, 0);
+  const normal = scratch[S_L];
   // Static friction: undo the contact point's slide along the ground this
   // substep, as far as friction holds.
   const pq = world.previousOrientation;
   const px = world.previousPosition;
-  rotateBy(s, S_T, pq, b, ends, end);
-  const wasX = px[3 * b] + s[S_T];
-  const wasY = px[3 * b + 1] + s[S_T + 1];
-  const wasZ = px[3 * b + 2] + s[S_T + 2];
-  rotateBy(s, S_R1, world.orientation, b, ends, end);
+  rotateBy(scratch, S_T, pq, bound, ends, end);
+  const wasX = px[3 * bound] + scratch[S_T];
+  const wasY = px[3 * bound + 1] + scratch[S_T + 1];
+  const wasZ = px[3 * bound + 2] + scratch[S_T + 2];
+  rotateBy(scratch, S_R1, world.orientation, bound, ends, end);
   slide(
     world,
-    b,
+    bound,
     -1,
     normal,
-    x[3 * b] + s[S_R1] - wasX,
-    x[3 * b + 1] + s[S_R1 + 1] - wasY,
-    x[3 * b + 2] + s[S_R1 + 2] - wasZ,
+    position[3 * bound] + scratch[S_R1] - wasX,
+    position[3 * bound + 1] + scratch[S_R1 + 1] - wasY,
+    position[3 * bound + 2] + scratch[S_R1 + 2] - wasZ,
     nx,
     ny,
     nz,
   );
-  note(world, b, -1, depth, world.radius[b], ground, S_R1, S_R1);
+  note(world, bound, -1, depth, world.radius[bound], ground, S_R1, S_R1);
 };
 
 /**
@@ -926,7 +1000,7 @@ const slide = (
   ny: number,
   nz: number,
 ): void => {
-  const s = world.scratch;
+  const scratch = world.scratch;
   const dn = nx * dx + ny * dy + nz * dz;
   const tx = dx - nx * dn;
   const ty = dy - ny * dn;
@@ -934,9 +1008,9 @@ const slide = (
   const length = hypot3(tx, ty, tz);
   const limit = world.friction * normal;
   if (length < 1e-9 || limit <= 0) return;
-  s[S_C] = -tx;
-  s[S_C + 1] = -ty;
-  s[S_C + 2] = -tz;
+  scratch[S_C] = -tx;
+  scratch[S_C + 1] = -ty;
+  scratch[S_C + 2] = -tz;
   applyPositional(world, b1, b2, 0, limit);
 };
 
@@ -961,19 +1035,19 @@ const note = (
   if (!world.lastPass || (!world.velocitySolve && world.rollingFriction <= 0)) return;
   if (world.contacts.length < CONTACT * (world.contactCount + 1))
     world.contacts = grown(world.contacts, 2 * world.contacts.length);
-  const r = world.contacts;
-  const o = CONTACT * world.contactCount++;
-  const s = world.scratch;
-  r[o] = b1;
-  r[o + 1] = b2;
-  r[o + 2] = depth;
-  r[o + 3] = radius;
-  r[o + 4] = contact[0];
-  r[o + 5] = contact[1];
-  r[o + 6] = contact[2];
-  for (let c = 0; c < 3; c++) {
-    r[o + 7 + c] = s[o1 + c];
-    r[o + 10 + c] = s[o2 + c];
+  const contacts = world.contacts;
+  const product = CONTACT * world.contactCount++;
+  const scratch = world.scratch;
+  contacts[product] = b1;
+  contacts[product + 1] = b2;
+  contacts[product + 2] = depth;
+  contacts[product + 3] = radius;
+  contacts[product + 4] = contact[0];
+  contacts[product + 5] = contact[1];
+  contacts[product + 6] = contact[2];
+  for (let code = 0; code < 3; code++) {
+    contacts[product + 7 + code] = scratch[o1 + code];
+    contacts[product + 10 + code] = scratch[o2 + code];
   }
 };
 
@@ -984,41 +1058,43 @@ const note = (
  */
 const resistRolling = (world: World, h: number): void => {
   if (world.rollingFriction <= 0) return;
-  const { contacts: r, scratch: s } = world;
-  for (let o = 0; o < CONTACT * world.contactCount; o += CONTACT) {
-    const b1 = r[o];
-    const b2 = r[o + 1];
-    const rate = rollingRate(world, o);
+  const { contacts, scratch } = world;
+  for (let value = 0; value < CONTACT * world.contactCount; value += CONTACT) {
+    const b1 = contacts[value];
+    const b2 = contacts[value + 1];
+    const rate = rollingRate(world, value);
     if (rate < 1e-12) continue;
-    s[S_N] = s[S_C] / rate;
-    s[S_N + 1] = s[S_C + 1] / rate;
-    s[S_N + 2] = s[S_C + 2] / rate;
+    scratch[S_N] = scratch[S_C] / rate;
+    scratch[S_N + 1] = scratch[S_C + 1] / rate;
+    scratch[S_N + 2] = scratch[S_C + 2] / rate;
     const weights = weight(world, b1, -1, S_N, S_K1) + weight(world, b2, -1, S_N, S_K2);
     if (weights <= 0) continue;
-    const cut = Math.min(rate, (world.rollingFriction * r[o + 2]) / (r[o + 3] * h)) / weights;
+    const cut =
+      Math.min(rate, (world.rollingFriction * contacts[value + 2]) / (contacts[value + 3] * h)) /
+      weights;
     addTurn(world, b1, S_K1, -cut);
     addTurn(world, b2, S_K2, cut);
   }
 };
 
 /** The two bodies' relative turn rate in the plane of the contact noted at `contacts[o]`, at `S_C`; returns its size. */
-const rollingRate = (world: World, o: number): number => {
-  const { contacts: r, scratch: s, angularVelocity: w } = world;
-  const b1 = r[o];
-  const b2 = r[o + 1];
-  const nx = r[o + 4];
-  const ny = r[o + 5];
-  const nz = r[o + 6];
-  const k = b2 >= 0 ? 1 : 0;
-  const j = 3 * Math.max(b2, 0);
-  const dx = w[3 * b1] - k * w[j];
-  const dy = w[3 * b1 + 1] - k * w[j + 1];
-  const dz = w[3 * b1 + 2] - k * w[j + 2];
+const rollingRate = (world: World, value: number): number => {
+  const { contacts, scratch, angularVelocity } = world;
+  const b1 = contacts[value];
+  const b2 = contacts[value + 1];
+  const nx = contacts[value + 4];
+  const ny = contacts[value + 5];
+  const nz = contacts[value + 6];
+  const position = b2 >= 0 ? 1 : 0;
+  const product = 3 * Math.max(b2, 0);
+  const dx = angularVelocity[3 * b1] - position * angularVelocity[product];
+  const dy = angularVelocity[3 * b1 + 1] - position * angularVelocity[product + 1];
+  const dz = angularVelocity[3 * b1 + 2] - position * angularVelocity[product + 2];
   const dn = nx * dx + ny * dy + nz * dz;
-  s[S_C] = dx - nx * dn;
-  s[S_C + 1] = dy - ny * dn;
-  s[S_C + 2] = dz - nz * dn;
-  return hypot3(s[S_C], s[S_C + 1], s[S_C + 2]);
+  scratch[S_C] = dx - nx * dn;
+  scratch[S_C + 1] = dy - ny * dn;
+  scratch[S_C + 2] = dz - nz * dn;
+  return hypot3(scratch[S_C], scratch[S_C + 1], scratch[S_C + 2]);
 };
 
 /**
@@ -1027,100 +1103,119 @@ const rollingRate = (world: World, o: number): number => {
  * which the position solve leaves behind as rebound.
  */
 const solveVelocities = (world: World): void => {
-  const { contacts: r, scratch: s } = world;
-  for (let o = 0; o < CONTACT * world.contactCount; o += CONTACT) {
-    const b1 = r[o];
-    const b2 = r[o + 1];
-    for (let c = 0; c < 3; c++) {
-      s[S_N + c] = r[o + 4 + c];
-      s[S_R1 + c] = r[o + 7 + c];
-      s[S_R2 + c] = r[o + 10 + c];
+  const { contacts, scratch } = world;
+  for (let value = 0; value < CONTACT * world.contactCount; value += CONTACT) {
+    const b1 = contacts[value];
+    const b2 = contacts[value + 1];
+    for (let code = 0; code < 3; code++) {
+      scratch[S_N + code] = contacts[value + 4 + code];
+      scratch[S_R1 + code] = contacts[value + 7 + code];
+      scratch[S_R2 + code] = contacts[value + 10 + code];
     }
     relativeVelocity(world, b1, b2);
-    push(world, b1, b2, -(s[S_N] * s[S_C] + s[S_N + 1] * s[S_C + 1] + s[S_N + 2] * s[S_C + 2]));
+    push(
+      world,
+      b1,
+      b2,
+      -(
+        scratch[S_N] * scratch[S_C] +
+        scratch[S_N + 1] * scratch[S_C + 1] +
+        scratch[S_N + 2] * scratch[S_C + 2]
+      ),
+    );
   }
 };
 
 /** The relative velocity of body `b1`'s point at lever `S_R1` and `b2`'s at `S_R2` (−1: the ground), at `S_C`. */
 const relativeVelocity = (world: World, b1: number, b2: number): void => {
-  const { angularVelocity: w, scratch: s, velocity: v } = world;
-  s[S_C] = 0;
-  s[S_C + 1] = 0;
-  s[S_C + 2] = 0;
-  pointVelocity(v, w, s, b1, S_R1, 1);
-  if (b2 >= 0) pointVelocity(v, w, s, b2, S_R2, -1);
+  const { angularVelocity, scratch, velocity } = world;
+  scratch[S_C] = 0;
+  scratch[S_C + 1] = 0;
+  scratch[S_C + 2] = 0;
+  pointVelocity(velocity, angularVelocity, scratch, b1, S_R1, 1);
+  if (b2 >= 0) pointVelocity(velocity, angularVelocity, scratch, b2, S_R2, -1);
 };
 
-/** Adds `k` times body `b`'s velocity at lever `ro` to `S_C`. */
+/** Adds `position` times body `bound`'s velocity at lever `ro` to `S_C`. */
 const pointVelocity = (
-  v: Float64Array,
-  w: Float64Array,
-  s: Float64Array,
-  b: number,
+  vector: Float64Array,
+  weights: Float64Array,
+  scale: Float64Array,
+  bound: number,
   ro: number,
-  k: number,
+  position: number,
 ): void => {
-  const i = 3 * b;
-  s[S_C] += k * (v[i] + w[i + 1] * s[ro + 2] - w[i + 2] * s[ro + 1]);
-  s[S_C + 1] += k * (v[i + 1] + w[i + 2] * s[ro] - w[i] * s[ro + 2]);
-  s[S_C + 2] += k * (v[i + 2] + w[i] * s[ro + 1] - w[i + 1] * s[ro]);
+  const product = 3 * bound;
+  scale[S_C] +=
+    position *
+    (vector[product] + weights[product + 1] * scale[ro + 2] - weights[product + 2] * scale[ro + 1]);
+  scale[S_C + 1] +=
+    position *
+    (vector[product + 1] + weights[product + 2] * scale[ro] - weights[product] * scale[ro + 2]);
+  scale[S_C + 2] +=
+    position *
+    (vector[product + 2] + weights[product] * scale[ro + 1] - weights[product + 1] * scale[ro]);
 };
 
 /** Changes the two bodies' relative velocity along `S_N`, at levers `S_R1` and `S_R2`, by `dv`. */
 const push = (world: World, b1: number, b2: number, dv: number): void => {
   const weights = weight(world, b1, S_R1, S_N, S_K1) + weight(world, b2, S_R2, S_N, S_K2);
   if (weights <= 0) return;
-  const p = dv / weights;
-  kick(world, b1, S_K1, p);
-  kick(world, b2, S_K2, -p);
+  const quotient = dv / weights;
+  kick(world, b1, S_K1, quotient);
+  kick(world, b2, S_K2, -quotient);
 };
 
-/** Body `b`'s velocity plus impulse `p` along `S_N`, its turn rate plus `p` times the vector at `ko`, if it moves. */
-const kick = (world: World, b: number, ko: number, p: number): void => {
-  if (!isDynamic(world, b)) return;
-  const { scratch: s, velocity: v } = world;
-  const m = p / world.mass[b];
-  v[3 * b] += s[S_N] * m;
-  v[3 * b + 1] += s[S_N + 1] * m;
-  v[3 * b + 2] += s[S_N + 2] * m;
-  addTurn(world, b, ko, p);
+/** Body `bound`'s velocity plus impulse `point` along `S_N`, its turn rate plus `point` times the vector at `ko`, if it moves. */
+const kick = (world: World, bound: number, ko: number, point: number): void => {
+  if (!isDynamic(world, bound)) return;
+  const { scratch, velocity } = world;
+  const quotient = point / world.mass[bound];
+  velocity[3 * bound] += scratch[S_N] * quotient;
+  velocity[3 * bound + 1] += scratch[S_N + 1] * quotient;
+  velocity[3 * bound + 2] += scratch[S_N + 2] * quotient;
+  addTurn(world, bound, ko, point);
 };
 
-/** Body `b`'s angular velocity plus `k` times the vector at scratch `ko`, if it moves. */
-const addTurn = (world: World, b: number, ko: number, k: number): void => {
-  if (!isDynamic(world, b)) return;
-  const s = world.scratch;
-  const w = world.angularVelocity;
-  w[3 * b] += s[ko] * k;
-  w[3 * b + 1] += s[ko + 1] * k;
-  w[3 * b + 2] += s[ko + 2] * k;
+/** Body `bound`'s angular velocity plus `position` times the vector at scratch `ko`, if it moves. */
+const addTurn = (world: World, bound: number, ko: number, position: number): void => {
+  if (!isDynamic(world, bound)) return;
+  const scratch = world.scratch;
+  const angularVelocity = world.angularVelocity;
+  angularVelocity[3 * bound] += scratch[ko] * position;
+  angularVelocity[3 * bound + 1] += scratch[ko + 1] * position;
+  angularVelocity[3 * bound + 2] += scratch[ko + 2] * position;
 };
 
-/** Body `b`'s capsule in world space, into `out`. */
-const worldCapsule = (world: World, b: number, out: Float64Array): void => {
-  const x = world.position;
-  rotateBy(out, 0, world.orientation, b, world.ends, 6 * b);
-  rotateBy(out, 3, world.orientation, b, world.ends, 6 * b + 3);
-  for (let c = 0; c < 3; c++) {
-    out[c] += x[3 * b + c];
-    out[3 + c] += x[3 * b + c];
+/** Body `bound`'s capsule in world space, into `out`. */
+const worldCapsule = (world: World, bound: number, out: Float64Array): void => {
+  const position = world.position;
+  rotateBy(out, 0, world.orientation, bound, world.ends, 6 * bound);
+  rotateBy(out, 3, world.orientation, bound, world.ends, 6 * bound + 3);
+  for (let code = 0; code < 3; code++) {
+    out[code] += position[3 * bound + code];
+    out[3 + code] += position[3 * bound + code];
   }
-  out[6] = world.radius[b];
+  out[6] = world.radius[bound];
 };
 
-const joined = (world: World, a: number, b: number): boolean => {
-  for (const j of world.joints)
-    if ((j.parent === a && j.child === b) || (j.parent === b && j.child === a)) return true;
+const joined = (world: World, first: number, second: number): boolean => {
+  for (const joint of world.joints)
+    if (
+      (joint.parent === first && joint.child === second) ||
+      (joint.parent === second && joint.child === first)
+    )
+      return true;
   return false;
 };
 
 /**
- * Velocity of body `b`'s material at world point `p` along `n`: `(v + ω × r) · n`
+ * Velocity of body `bound`'s material at world point `p` along `n`: `(v + ω × r) · n`
  * with `r = p − x`. Zero for a static body or none (−1).
  */
 const normalSpeed = (
   world: World,
-  b: number,
+  bound: number,
   nx: number,
   ny: number,
   nz: number,
@@ -1128,20 +1223,20 @@ const normalSpeed = (
   py: number,
   pz: number,
 ): number => {
-  if (!isDynamic(world, b)) return 0;
-  const v = world.velocity;
-  const w = world.angularVelocity;
-  const x = world.position;
-  const rx = px - x[3 * b];
-  const ry = py - x[3 * b + 1];
-  const rz = pz - x[3 * b + 2];
-  const wx = w[3 * b];
-  const wy = w[3 * b + 1];
-  const wz = w[3 * b + 2];
+  if (!isDynamic(world, bound)) return 0;
+  const velocity = world.velocity;
+  const angularVelocity = world.angularVelocity;
+  const position = world.position;
+  const rx = px - position[3 * bound];
+  const ry = py - position[3 * bound + 1];
+  const rz = pz - position[3 * bound + 2];
+  const wx = angularVelocity[3 * bound];
+  const wy = angularVelocity[3 * bound + 1];
+  const wz = angularVelocity[3 * bound + 2];
   return (
-    (v[3 * b] + wy * rz - wz * ry) * nx +
-    (v[3 * b + 1] + wz * rx - wx * rz) * ny +
-    (v[3 * b + 2] + wx * ry - wy * rx) * nz
+    (velocity[3 * bound] + wy * rz - wz * ry) * nx +
+    (velocity[3 * bound + 1] + wz * rx - wx * rz) * ny +
+    (velocity[3 * bound + 2] + wx * ry - wy * rx) * nz
   );
 };
 
@@ -1166,28 +1261,29 @@ const hit = (
   if (closing >= 0) return;
   noteImpact(world, b1, -closing);
   noteImpact(world, b2, -closing);
-  const e = Math.max(restitutionOf(world, b1), restitutionOf(world, b2));
-  if (e <= 0) return;
+  const largest = Math.max(restitutionOf(world, b1), restitutionOf(world, b2));
+  if (largest <= 0) return;
   if (world.hits.length < 9 * (world.hitCount + 1))
     world.hits = grown(world.hits, 2 * world.hits.length);
-  const r = world.hits;
-  const o = 9 * world.hitCount++;
-  r[o] = b1;
-  r[o + 1] = b2;
-  r[o + 2] = nx;
-  r[o + 3] = ny;
-  r[o + 4] = nz;
-  r[o + 5] = px;
-  r[o + 6] = py;
-  r[o + 7] = pz;
-  r[o + 8] = closing * e;
+  const hits = world.hits;
+  const product = 9 * world.hitCount++;
+  hits[product] = b1;
+  hits[product + 1] = b2;
+  hits[product + 2] = nx;
+  hits[product + 3] = ny;
+  hits[product + 4] = nz;
+  hits[product + 5] = px;
+  hits[product + 6] = py;
+  hits[product + 7] = pz;
+  hits[product + 8] = closing * largest;
 };
 
-const noteImpact = (world: World, b: number, speed: number): void => {
-  if (b >= 0 && speed > world.impact[b]) world.impact[b] = speed;
+const noteImpact = (world: World, bound: number, speed: number): void => {
+  if (bound >= 0 && speed > world.impact[bound]) world.impact[bound] = speed;
 };
 
-const restitutionOf = (world: World, b: number): number => (b >= 0 ? world.restitution[b] : 0);
+const restitutionOf = (world: World, bound: number): number =>
+  bound >= 0 ? world.restitution[bound] : 0;
 
 /**
  * Restitution (Müller et al. 2020, §3.6): at each contact the first pass
@@ -1196,56 +1292,63 @@ const restitutionOf = (world: World, b: number): number => (b >= 0 ? world.resti
  * nothing, so resting bodies stay at rest.
  */
 const restitute = (world: World, h: number): void => {
-  const r = world.hits;
-  const s = world.scratch;
-  const g = world.gravity;
-  const still = 2 * h * hypot3(g[0], g[1], g[2]);
-  for (let o = 0; o < 9 * world.hitCount; o += 9) {
-    const target = -r[o + 8];
+  const hits = world.hits;
+  const scratch = world.scratch;
+  const gravity = world.gravity;
+  const still = 2 * h * hypot3(gravity[0], gravity[1], gravity[2]);
+  for (let value = 0; value < 9 * world.hitCount; value += 9) {
+    const target = -hits[value + 8];
     if (target <= still) continue;
-    const b1 = r[o];
-    const b2 = r[o + 1];
-    const nx = r[o + 2];
-    const ny = r[o + 3];
-    const nz = r[o + 4];
-    const px = r[o + 5];
-    const py = r[o + 6];
-    const pz = r[o + 7];
+    const b1 = hits[value];
+    const b2 = hits[value + 1];
+    const nx = hits[value + 2];
+    const ny = hits[value + 3];
+    const nz = hits[value + 4];
+    const px = hits[value + 5];
+    const py = hits[value + 6];
+    const pz = hits[value + 7];
     const now =
       normalSpeed(world, b1, nx, ny, nz, px, py, pz) -
       normalSpeed(world, b2, nx, ny, nz, px, py, pz);
     const dv = target - now;
     if (dv <= 0) continue;
-    s[S_N] = nx;
-    s[S_N + 1] = ny;
-    s[S_N + 2] = nz;
+    scratch[S_N] = nx;
+    scratch[S_N + 1] = ny;
+    scratch[S_N + 2] = nz;
     offset(world, b1, S_R1, px, py, pz);
     offset(world, b2, S_R2, px, py, pz);
-    const w = weight(world, b1, S_R1, S_N, S_K1) + weight(world, b2, S_R2, S_N, S_K2);
-    if (w <= 0) continue;
-    const lambda = dv / w;
+    const sum = weight(world, b1, S_R1, S_N, S_K1) + weight(world, b2, S_R2, S_N, S_K2);
+    if (sum <= 0) continue;
+    const lambda = dv / sum;
     if (isDynamic(world, b1)) applyImpulse(world, b1, S_K1, lambda);
     if (isDynamic(world, b2)) applyImpulse(world, b2, S_K2, -lambda);
   }
 };
 
-/** Point `p`'s offset from body `b`'s centre of mass, at scratch offset `ro` (nothing for no body). */
-const offset = (world: World, b: number, ro: number, px: number, py: number, pz: number): void => {
-  if (b < 0) return;
-  const s = world.scratch;
-  const x = world.position;
-  s[ro] = px - x[3 * b];
-  s[ro + 1] = py - x[3 * b + 1];
-  s[ro + 2] = pz - x[3 * b + 2];
+/** Point `p`'s offset from body `bound`'s centre of mass, at scratch offset `ro` (nothing for no body). */
+const offset = (
+  world: World,
+  bound: number,
+  ro: number,
+  px: number,
+  py: number,
+  pz: number,
+): void => {
+  if (bound < 0) return;
+  const scratch = world.scratch;
+  const position = world.position;
+  scratch[ro] = px - position[3 * bound];
+  scratch[ro + 1] = py - position[3 * bound + 1];
+  scratch[ro + 2] = pz - position[3 * bound + 2];
 };
 
-/** Body `b`'s velocities after impulse `lambda` along `S_N`, its turn per unit impulse at `ko`. */
-const applyImpulse = (world: World, b: number, ko: number, lambda: number): void => {
-  const s = world.scratch;
-  const m = lambda / world.mass[b];
-  for (let c = 0; c < 3; c++) {
-    world.velocity[3 * b + c] += s[S_N + c] * m;
-    world.angularVelocity[3 * b + c] += s[ko + c] * lambda;
+/** Body `bound`'s velocities after impulse `lambda` along `S_N`, its turn per unit impulse at `ko`. */
+const applyImpulse = (world: World, bound: number, ko: number, lambda: number): void => {
+  const scratch = world.scratch;
+  const quotient = lambda / world.mass[bound];
+  for (let code = 0; code < 3; code++) {
+    world.velocity[3 * bound + code] += scratch[S_N + code] * quotient;
+    world.angularVelocity[3 * bound + code] += scratch[ko + code] * lambda;
   }
 };
 
@@ -1256,68 +1359,78 @@ const solveContacts = (world: World): void => {
   // Alternate the order from pass to pass (symmetric Gauss–Seidel), so the
   // bias one order gives a resting stack cancels rather than accumulates.
   const reverse = (world.pass++ & 1) === 1;
-  for (let n = 0; n < pairs.count; n++) {
-    const i = reverse ? pairs.count - 1 - n : n;
-    solvePair(world, pairs.first[i], pairs.second[i], reverse);
+  for (let count = 0; count < pairs.count; count++) {
+    const difference = reverse ? pairs.count - 1 - count : count;
+    solvePair(world, pairs.first[difference], pairs.second[difference], reverse);
   }
 };
 
 /** Each body's capsule's bounds, for the broad phase. */
 const updateBounds = (world: World): void => {
   const { bounds, capsuleA } = world;
-  for (let b = 0; b < world.count; b++) {
-    worldCapsule(world, b, capsuleA);
-    bounds.min.x[b] = Math.min(capsuleA[0], capsuleA[3]) - capsuleA[6];
-    bounds.min.y[b] = Math.min(capsuleA[1], capsuleA[4]) - capsuleA[6];
-    bounds.min.z[b] = Math.min(capsuleA[2], capsuleA[5]) - capsuleA[6];
-    bounds.max.x[b] = Math.max(capsuleA[0], capsuleA[3]) + capsuleA[6];
-    bounds.max.y[b] = Math.max(capsuleA[1], capsuleA[4]) + capsuleA[6];
-    bounds.max.z[b] = Math.max(capsuleA[2], capsuleA[5]) + capsuleA[6];
+  for (let bound = 0; bound < world.count; bound++) {
+    worldCapsule(world, bound, capsuleA);
+    bounds.min.x[bound] = Math.min(capsuleA[0], capsuleA[3]) - capsuleA[6];
+    bounds.min.y[bound] = Math.min(capsuleA[1], capsuleA[4]) - capsuleA[6];
+    bounds.min.z[bound] = Math.min(capsuleA[2], capsuleA[5]) - capsuleA[6];
+    bounds.max.x[bound] = Math.max(capsuleA[0], capsuleA[3]) + capsuleA[6];
+    bounds.max.y[bound] = Math.max(capsuleA[1], capsuleA[4]) + capsuleA[6];
+    bounds.max.z[bound] = Math.max(capsuleA[2], capsuleA[5]) + capsuleA[6];
   }
 };
 
-/** Bodies `a` and `b`, whose bounds overlap, pushed apart at one or two contacts. */
-const solvePair = (world: World, a: number, b: number, reverse: boolean): void => {
-  if (!isDynamic(world, a) && !isDynamic(world, b)) return;
-  if (joined(world, a, b)) return;
+/** Bodies `first` and `second`, whose bounds overlap, pushed apart at one or two contacts. */
+const solvePair = (world: World, first: number, second: number, reverse: boolean): void => {
+  if (!isDynamic(world, first) && !isDynamic(world, second)) return;
+  if (joined(world, first, second)) return;
   const { capsuleA, capsuleB, contact, contact2 } = world;
-  worldCapsule(world, a, capsuleA);
-  worldCapsule(world, b, capsuleB);
+  worldCapsule(world, first, capsuleA);
+  worldCapsule(world, second, capsuleB);
   const count = Narrowphase.capsuleCapsuleManifold(contact, contact2, capsuleA, capsuleB);
   const radius = Math.min(capsuleA[6], capsuleB[6]);
-  if (count === 1) solveContact(world, a, b, contact, radius);
+  if (count === 1) solveContact(world, first, second, contact, radius);
   else if (count === 2) {
-    solveContact(world, a, b, reverse ? contact2 : contact, radius);
-    solveContact(world, a, b, reverse ? contact : contact2, radius);
+    solveContact(world, first, second, reverse ? contact2 : contact, radius);
+    solveContact(world, first, second, reverse ? contact : contact2, radius);
   }
 };
 
-/** One contact between bodies `a` and `b`: pushed apart, then held by static and rolling friction. */
+/** One contact between bodies `first` and `second`: pushed apart, then held by static and rolling friction. */
 const solveContact = (
   world: World,
-  a: number,
-  b: number,
+  first: number,
+  second: number,
   contact: Float64Array,
   radius: number,
 ): void => {
   const depth = contact[3];
   if (depth <= 0) return;
-  const s = world.scratch;
-  const x = world.position;
-  for (let c = 0; c < 3; c++) {
-    s[S_C + c] = contact[c] * depth;
-    s[S_R1 + c] = contact[4 + c] - x[3 * a + c];
-    s[S_R2 + c] = contact[4 + c] - x[3 * b + c];
+  const scratch = world.scratch;
+  const position = world.position;
+  for (let code = 0; code < 3; code++) {
+    scratch[S_C + code] = contact[code] * depth;
+    scratch[S_R1 + code] = contact[4 + code] - position[3 * first + code];
+    scratch[S_R2 + code] = contact[4 + code] - position[3 * second + code];
   }
   if (world.firstPass)
-    hit(world, a, b, contact[0], contact[1], contact[2], contact[4], contact[5], contact[6]);
-  applyPositional(world, a, b, 0);
-  holdPair(world, a, b, contact, s[S_L]);
-  note(world, a, b, depth, radius, contact, S_A + 3, S_B + 3);
+    hit(
+      world,
+      first,
+      second,
+      contact[0],
+      contact[1],
+      contact[2],
+      contact[4],
+      contact[5],
+      contact[6],
+    );
+  applyPositional(world, first, second, 0);
+  holdPair(world, first, second, contact, scratch[S_L]);
+  note(world, first, second, depth, radius, contact, S_A + 3, S_B + 3);
 };
 
 /**
- * Static friction between bodies `a` and `b` at `contact`: undoes their
+ * Static friction between bodies `first` and `second` at `contact`: undoes their
  * relative slide this substep, with λ at most `friction` times the normal
  * correction's λ, `normal` (Coulomb's law). Along each body's
  * length the slide and the lever are taken on its axis, and only across it at
@@ -1326,267 +1439,280 @@ const solveContact = (
  */
 const holdPair = (
   world: World,
-  a: number,
-  b: number,
+  first: number,
+  second: number,
   contact: Float64Array,
   normal: number,
 ): void => {
-  axisSlide(world, a, world.capsuleA, contact, S_A);
-  axisSlide(world, b, world.capsuleB, contact, S_B);
-  const s = world.scratch;
+  axisSlide(world, first, world.capsuleA, contact, S_A);
+  axisSlide(world, second, world.capsuleB, contact, S_B);
+  const scratch = world.scratch;
   const nx = contact[0];
   const ny = contact[1];
   const nz = contact[2];
-  let tx = s[S_A + 6] - s[S_B + 6];
-  let ty = s[S_A + 7] - s[S_B + 7];
-  let tz = s[S_A + 8] - s[S_B + 8];
+  let tx = scratch[S_A + 6] - scratch[S_B + 6];
+  let ty = scratch[S_A + 7] - scratch[S_B + 7];
+  let tz = scratch[S_A + 8] - scratch[S_B + 8];
   const dn = nx * tx + ny * ty + nz * tz;
   tx -= nx * dn;
   ty -= ny * dn;
   tz -= nz * dn;
   const length = length3(tx, ty, tz);
   if (length < 1e-9) return;
-  s[S_N] = tx / length;
-  s[S_N + 1] = ty / length;
-  s[S_N + 2] = tz / length;
+  scratch[S_N] = tx / length;
+  scratch[S_N + 1] = ty / length;
+  scratch[S_N + 2] = tz / length;
   const weights =
-    axisWeight(world, a, S_A, contact, S_K1) + axisWeight(world, b, S_B, contact, S_K2);
+    axisWeight(world, first, S_A, contact, S_K1) + axisWeight(world, second, S_B, contact, S_K2);
   if (weights <= 0) return;
   const lambda = Math.min(length / weights, world.friction * normal);
-  shove(world, a, S_K1, -lambda);
-  shove(world, b, S_K2, lambda);
+  shove(world, first, S_K1, -lambda);
+  shove(world, second, S_K2, lambda);
 };
 
 /**
- * Body `i`'s part of a contact for `holdPair`, at scratch offset `o`: its
+ * Body `index`'s part of a contact for `holdPair`, at scratch offset `value`: its
  * axis, the lever to its axis point under `contact`, how far its material
  * there slid this substep (on the axis along its length, at the surface
  * across it), and the contact's height above the axis.
  */
 const axisSlide = (
   world: World,
-  i: number,
+  index: number,
   capsule: Float64Array,
   contact: Float64Array,
-  o: number,
+  value: number,
 ): void => {
-  const s = world.scratch;
-  const x = world.position;
+  const scratch = world.scratch;
+  const position = world.position;
   const lx = capsule[3] - capsule[0];
   const ly = capsule[4] - capsule[1];
   const lz = capsule[5] - capsule[2];
   const length = length3(lx, ly, lz);
-  const k = length > 0 ? 1 / length : 0;
-  s[o] = lx * k;
-  s[o + 1] = ly * k;
-  s[o + 2] = lz * k;
+  const quotient = length > 0 ? 1 / length : 0;
+  scratch[value] = lx * quotient;
+  scratch[value + 1] = ly * quotient;
+  scratch[value + 2] = lz * quotient;
   const px = contact[4];
   const py = contact[5];
   const pz = contact[6];
   const height =
-    (px - x[3 * i]) * contact[0] +
-    (py - x[3 * i + 1]) * contact[1] +
-    (pz - x[3 * i + 2]) * contact[2];
-  s[o + 9] = height;
-  const rx = px - height * contact[0] - x[3 * i];
-  const ry = py - height * contact[1] - x[3 * i + 1];
-  const rz = pz - height * contact[2] - x[3 * i + 2];
-  s[o + 3] = rx;
-  s[o + 4] = ry;
-  s[o + 5] = rz;
+    (px - position[3 * index]) * contact[0] +
+    (py - position[3 * index + 1]) * contact[1] +
+    (pz - position[3 * index + 2]) * contact[2];
+  scratch[value + 9] = height;
+  const rx = px - height * contact[0] - position[3 * index];
+  const ry = py - height * contact[1] - position[3 * index + 1];
+  const rz = pz - height * contact[2] - position[3 * index + 2];
+  scratch[value + 3] = rx;
+  scratch[value + 4] = ry;
+  scratch[value + 5] = rz;
   // The turn from the body's pose now back to its pose at the substep's start.
-  const q = world.orientation;
+  const orientation = world.orientation;
   const pq = world.previousOrientation;
   multiply(
-    s,
+    scratch,
     S_Q1,
-    pq[4 * i],
-    pq[4 * i + 1],
-    pq[4 * i + 2],
-    pq[4 * i + 3],
-    -q[4 * i],
-    -q[4 * i + 1],
-    -q[4 * i + 2],
-    q[4 * i + 3],
+    pq[4 * index],
+    pq[4 * index + 1],
+    pq[4 * index + 2],
+    pq[4 * index + 3],
+    -orientation[4 * index],
+    -orientation[4 * index + 1],
+    -orientation[4 * index + 2],
+    orientation[4 * index + 3],
   );
-  const dx = s[S_Q1];
-  const dy = s[S_Q1 + 1];
-  const dz = s[S_Q1 + 2];
-  const dw = s[S_Q1 + 3];
+  const dx = scratch[S_Q1];
+  const dy = scratch[S_Q1 + 1];
+  const dz = scratch[S_Q1 + 2];
+  const dw = scratch[S_Q1 + 3];
   // The axis point's slide, plus the surface's extra slide across the axis.
   const pp = world.previousPosition;
-  rotate(s, S_Q3, dx, dy, dz, dw, rx, ry, rz);
-  const mx = rx + x[3 * i] - pp[3 * i] - s[S_Q3];
-  const my = ry + x[3 * i + 1] - pp[3 * i + 1] - s[S_Q3 + 1];
-  const mz = rz + x[3 * i + 2] - pp[3 * i + 2] - s[S_Q3 + 2];
-  rotate(s, S_Q3, dx, dy, dz, dw, contact[0], contact[1], contact[2]);
-  let ex = height * (contact[0] - s[S_Q3]);
-  let ey = height * (contact[1] - s[S_Q3 + 1]);
-  let ez = height * (contact[2] - s[S_Q3 + 2]);
-  const along = ex * s[o] + ey * s[o + 1] + ez * s[o + 2];
-  ex -= along * s[o];
-  ey -= along * s[o + 1];
-  ez -= along * s[o + 2];
-  s[o + 6] = mx + ex;
-  s[o + 7] = my + ey;
-  s[o + 8] = mz + ez;
+  rotate(scratch, S_Q3, dx, dy, dz, dw, rx, ry, rz);
+  const mx = rx + position[3 * index] - pp[3 * index] - scratch[S_Q3];
+  const my = ry + position[3 * index + 1] - pp[3 * index + 1] - scratch[S_Q3 + 1];
+  const mz = rz + position[3 * index + 2] - pp[3 * index + 2] - scratch[S_Q3 + 2];
+  rotate(scratch, S_Q3, dx, dy, dz, dw, contact[0], contact[1], contact[2]);
+  let ex = height * (contact[0] - scratch[S_Q3]);
+  let ey = height * (contact[1] - scratch[S_Q3 + 1]);
+  let ez = height * (contact[2] - scratch[S_Q3 + 2]);
+  const along = ex * scratch[value] + ey * scratch[value + 1] + ez * scratch[value + 2];
+  ex -= along * scratch[value];
+  ey -= along * scratch[value + 1];
+  ez -= along * scratch[value + 2];
+  scratch[value + 6] = mx + ex;
+  scratch[value + 7] = my + ey;
+  scratch[value + 8] = mz + ez;
 };
 
 /**
- * Body `i`'s generalised inverse mass for a push along `S_N` at the lever
- * `axisSlide` left at `o`: the push turns it about the axis point, plus, across
+ * Body `index`'s generalised inverse mass for a push along `S_N` at the lever
+ * `axisSlide` left at `value`: the push turns it about the axis point, plus, across
  * its length only, about the contact surface. Leaves I⁻¹τ at `ko`.
  */
 const axisWeight = (
   world: World,
-  i: number,
-  o: number,
+  index: number,
+  value: number,
   contact: Float64Array,
   ko: number,
 ): number => {
-  if (!isDynamic(world, i)) return 0;
-  const s = world.scratch;
-  const tx = s[S_N];
-  const ty = s[S_N + 1];
-  const tz = s[S_N + 2];
-  const along = tx * s[o] + ty * s[o + 1] + tz * s[o + 2];
-  const h = s[o + 9];
-  const cx = (tx - along * s[o]) * h;
-  const cy = (ty - along * s[o + 1]) * h;
-  const cz = (tz - along * s[o + 2]) * h;
+  if (!isDynamic(world, index)) return 0;
+  const scratch = world.scratch;
+  const tx = scratch[S_N];
+  const ty = scratch[S_N + 1];
+  const tz = scratch[S_N + 2];
+  const along = tx * scratch[value] + ty * scratch[value + 1] + tz * scratch[value + 2];
+  const amount = scratch[value + 9];
+  const cx = (tx - along * scratch[value]) * amount;
+  const cy = (ty - along * scratch[value + 1]) * amount;
+  const cz = (tz - along * scratch[value + 2]) * amount;
   const nx = contact[0];
   const ny = contact[1];
   const nz = contact[2];
   // τ = lever × t + n × (the across part of t) · height
-  s[S_W] = s[o + 4] * tz - s[o + 5] * ty + ny * cz - nz * cy;
-  s[S_W + 1] = s[o + 5] * tx - s[o + 3] * tz + nz * cx - nx * cz;
-  s[S_W + 2] = s[o + 3] * ty - s[o + 4] * tx + nx * cy - ny * cx;
-  inverseInertia(world, i, s, ko, s, S_W);
-  return 1 / world.mass[i] + s[S_W] * s[ko] + s[S_W + 1] * s[ko + 1] + s[S_W + 2] * s[ko + 2];
+  scratch[S_W] = scratch[value + 4] * tz - scratch[value + 5] * ty + ny * cz - nz * cy;
+  scratch[S_W + 1] = scratch[value + 5] * tx - scratch[value + 3] * tz + nz * cx - nx * cz;
+  scratch[S_W + 2] = scratch[value + 3] * ty - scratch[value + 4] * tx + nx * cy - ny * cx;
+  inverseInertia(world, index, scratch, ko, scratch, S_W);
+  return (
+    1 / world.mass[index] +
+    scratch[S_W] * scratch[ko] +
+    scratch[S_W + 1] * scratch[ko + 1] +
+    scratch[S_W + 2] * scratch[ko + 2]
+  );
 };
 
-/** Moves body `i` by `lambda` along `S_N` and turns it by `lambda` times the I⁻¹τ at `ko`. */
-const shove = (world: World, i: number, ko: number, lambda: number): void => {
-  if (!isDynamic(world, i)) return;
-  const s = world.scratch;
-  const x = world.position;
-  const m = lambda / world.mass[i];
-  x[3 * i] += s[S_N] * m;
-  x[3 * i + 1] += s[S_N + 1] * m;
-  x[3 * i + 2] += s[S_N + 2] * m;
-  spin(world.orientation, 4 * i, s[ko] * lambda, s[ko + 1] * lambda, s[ko + 2] * lambda);
+/** Moves body `index` by `lambda` along `S_N` and turns it by `lambda` times the I⁻¹τ at `ko`. */
+const shove = (world: World, index: number, ko: number, lambda: number): void => {
+  if (!isDynamic(world, index)) return;
+  const scratch = world.scratch;
+  const position = world.position;
+  const quotient = lambda / world.mass[index];
+  position[3 * index] += scratch[S_N] * quotient;
+  position[3 * index + 1] += scratch[S_N + 1] * quotient;
+  position[3 * index + 2] += scratch[S_N + 2] * quotient;
+  spin(
+    world.orientation,
+    4 * index,
+    scratch[ko] * lambda,
+    scratch[ko + 1] * lambda,
+    scratch[ko + 2] * lambda,
+  );
 };
 
 /** Muscles also damp: the relative turn rate between parent and child bleeds away. */
 const dampJoint = (world: World, joint: Joint, h: number): void => {
   const { muscle } = joint;
   if (muscle.omega <= 0 || muscle.zeta <= 0) return;
-  const { child: c, parent: p } = joint;
-  const s = world.scratch;
-  const w = world.angularVelocity;
-  s[S_C] = w[3 * c] - w[3 * p];
-  s[S_C + 1] = w[3 * c + 1] - w[3 * p + 1];
-  s[S_C + 2] = w[3 * c + 2] - w[3 * p + 2];
-  const n = hypot3(s[S_C], s[S_C + 1], s[S_C + 2]);
-  if (n < 1e-9) return;
-  const k = 1 / n;
-  s[S_N] = s[S_C] * k;
-  s[S_N + 1] = s[S_C + 1] * k;
-  s[S_N + 2] = s[S_C + 2] * k;
-  const weights = weight(world, p, -1, S_N, S_U) + weight(world, c, -1, S_N, S_U);
+  const { child, parent } = joint;
+  const scratch = world.scratch;
+  const angularVelocity = world.angularVelocity;
+  scratch[S_C] = angularVelocity[3 * child] - angularVelocity[3 * parent];
+  scratch[S_C + 1] = angularVelocity[3 * child + 1] - angularVelocity[3 * parent + 1];
+  scratch[S_C + 2] = angularVelocity[3 * child + 2] - angularVelocity[3 * parent + 2];
+  const count = hypot3(scratch[S_C], scratch[S_C + 1], scratch[S_C + 2]);
+  if (count < 1e-9) return;
+  const quotient = 1 / count;
+  scratch[S_N] = scratch[S_C] * quotient;
+  scratch[S_N + 1] = scratch[S_C + 1] * quotient;
+  scratch[S_N + 2] = scratch[S_C + 2] * quotient;
+  const weights = weight(world, parent, -1, S_N, S_U) + weight(world, child, -1, S_N, S_U);
   // Damping torque 2ζω·load, taken implicitly over the substep.
   const load = muscle.load ?? 1 / weights;
   const ch = 2 * muscle.zeta * muscle.omega * load * h;
-  const impulse = (n * ch) / (1 + weights * ch);
-  s[S_P] = s[S_N] * impulse;
-  s[S_P + 1] = s[S_N + 1] * impulse;
-  s[S_P + 2] = s[S_N + 2] * impulse;
-  if (isDynamic(world, p)) {
-    inverseInertia(world, p, s, S_T, s, S_P);
-    w[3 * p] += s[S_T];
-    w[3 * p + 1] += s[S_T + 1];
-    w[3 * p + 2] += s[S_T + 2];
+  const impulse = (count * ch) / (1 + weights * ch);
+  scratch[S_P] = scratch[S_N] * impulse;
+  scratch[S_P + 1] = scratch[S_N + 1] * impulse;
+  scratch[S_P + 2] = scratch[S_N + 2] * impulse;
+  if (isDynamic(world, parent)) {
+    inverseInertia(world, parent, scratch, S_T, scratch, S_P);
+    angularVelocity[3 * parent] += scratch[S_T];
+    angularVelocity[3 * parent + 1] += scratch[S_T + 1];
+    angularVelocity[3 * parent + 2] += scratch[S_T + 2];
   }
-  if (isDynamic(world, c)) {
-    inverseInertia(world, c, s, S_T, s, S_P);
-    w[3 * c] -= s[S_T];
-    w[3 * c + 1] -= s[S_T + 1];
-    w[3 * c + 2] -= s[S_T + 2];
+  if (isDynamic(world, child)) {
+    inverseInertia(world, child, scratch, S_T, scratch, S_P);
+    angularVelocity[3 * child] -= scratch[S_T];
+    angularVelocity[3 * child + 1] -= scratch[S_T + 1];
+    angularVelocity[3 * child + 2] -= scratch[S_T + 2];
   }
 };
 
 const dampDrive = (world: World, drive: Drive, h: number): void => {
   const { muscle } = drive;
   if (muscle.omega <= 0 || muscle.zeta <= 0) return;
-  const b = drive.body;
-  const c = 2 * muscle.zeta * muscle.omega * h;
-  const mass = drive.mass ?? world.mass[b];
-  const linear = (c * mass) / world.mass[b];
-  const I = world.inertia;
-  const own = (I[3 * b] + I[3 * b + 1] + I[3 * b + 2]) / 3;
-  const angular = (c * (drive.inertia ?? own)) / own;
+  const body = drive.body;
+  const product = 2 * muscle.zeta * muscle.omega * h;
+  const mass = drive.mass ?? world.mass[body];
+  const linear = (product * mass) / world.mass[body];
+  const inertia = world.inertia;
+  const own = (inertia[3 * body] + inertia[3 * body + 1] + inertia[3 * body + 2]) / 3;
+  const angular = (product * (drive.inertia ?? own)) / own;
   const kv = 1 / (1 + linear);
   const kw = 1 / (1 + angular);
-  for (let i = 0; i < 3; i++) {
-    world.velocity[3 * b + i] *= kv;
-    world.angularVelocity[3 * b + i] *= kw;
+  for (let index = 0; index < 3; index++) {
+    world.velocity[3 * body + index] *= kv;
+    world.angularVelocity[3 * body + index] *= kw;
   }
 };
 
 const integrate = (world: World, h: number): void => {
-  const { angularVelocity: w, gravity: g, orientation: q, position: x, velocity: v } = world;
-  for (let b = 0; b < world.count; b++) {
-    if (!isDynamic(world, b)) continue;
-    for (let c = 0; c < 3; c++) {
-      world.previousPosition[3 * b + c] = x[3 * b + c];
-      v[3 * b + c] = v[3 * b + c] + g[c] * h;
-      x[3 * b + c] = x[3 * b + c] + v[3 * b + c] * h;
+  const { angularVelocity, gravity, orientation, position, velocity } = world;
+  for (let bound = 0; bound < world.count; bound++) {
+    if (!isDynamic(world, bound)) continue;
+    for (let code = 0; code < 3; code++) {
+      world.previousPosition[3 * bound + code] = position[3 * bound + code];
+      velocity[3 * bound + code] = velocity[3 * bound + code] + gravity[code] * h;
+      position[3 * bound + code] = position[3 * bound + code] + velocity[3 * bound + code] * h;
     }
-    for (let c = 0; c < 4; c++) world.previousOrientation[4 * b + c] = q[4 * b + c];
-    spin(q, 4 * b, w[3 * b] * h, w[3 * b + 1] * h, w[3 * b + 2] * h);
+    for (let code = 0; code < 4; code++)
+      world.previousOrientation[4 * bound + code] = orientation[4 * bound + code];
+    spin(
+      orientation,
+      4 * bound,
+      angularVelocity[3 * bound] * h,
+      angularVelocity[3 * bound + 1] * h,
+      angularVelocity[3 * bound + 2] * h,
+    );
   }
 };
 
 /** Velocities from how far each body moved this substep. */
 const updateVelocities = (world: World, h: number): void => {
-  const {
-    angularVelocity: w,
-    orientation: q,
-    position: x,
-    previousOrientation: pq,
-    scratch: s,
-  } = world;
-  const k = 1 / h;
-  for (let b = 0; b < world.count; b++) {
-    if (!isDynamic(world, b)) continue;
-    for (let c = 0; c < 3; c++)
-      world.velocity[3 * b + c] = (x[3 * b + c] - world.previousPosition[3 * b + c]) * k;
-    const o = 4 * b;
+  const { angularVelocity, orientation, position, previousOrientation: pq, scratch } = world;
+  const quotient = 1 / h;
+  for (let bound = 0; bound < world.count; bound++) {
+    if (!isDynamic(world, bound)) continue;
+    for (let code = 0; code < 3; code++)
+      world.velocity[3 * bound + code] =
+        (position[3 * bound + code] - world.previousPosition[3 * bound + code]) * quotient;
+    const product = 4 * bound;
     multiply(
-      s,
+      scratch,
       S_Q1,
-      q[o],
-      q[o + 1],
-      q[o + 2],
-      q[o + 3],
-      -pq[o],
-      -pq[o + 1],
-      -pq[o + 2],
-      pq[o + 3],
+      orientation[product],
+      orientation[product + 1],
+      orientation[product + 2],
+      orientation[product + 3],
+      -pq[product],
+      -pq[product + 1],
+      -pq[product + 2],
+      pq[product + 3],
     );
-    rotationVector(s, S_T, s, S_Q1);
-    w[3 * b] = s[S_T] * k;
-    w[3 * b + 1] = s[S_T + 1] * k;
-    w[3 * b + 2] = s[S_T + 2] * k;
+    rotationVector(scratch, S_T, scratch, S_Q1);
+    angularVelocity[3 * bound] = scratch[S_T] * quotient;
+    angularVelocity[3 * bound + 1] = scratch[S_T + 1] * quotient;
+    angularVelocity[3 * bound + 2] = scratch[S_T + 2] * quotient;
   }
 };
 
 /** Both ends of every dynamic body against the ground. */
 const solveGrounds = (world: World, ground: ReadonlyFloats): void => {
-  for (let b = 0; b < world.count; b++) {
-    if (!isDynamic(world, b)) continue;
-    solveGround(world, ground, b, 6 * b);
-    solveGround(world, ground, b, 6 * b + 3);
+  for (let bound = 0; bound < world.count; bound++) {
+    if (!isDynamic(world, bound)) continue;
+    solveGround(world, ground, bound, 6 * bound);
+    solveGround(world, ground, bound, 6 * bound + 3);
   }
 };
 
@@ -1601,8 +1727,8 @@ const solveGrounds = (world: World, ground: ReadonlyFloats): void => {
 export const step = (world: World, dt: number, substeps = 20): void => {
   if (dt <= 0) return;
   world.impact.fill(0, 0, world.count);
-  const h = dt / substeps;
-  for (let n = 0; n < substeps; n++) substep(world, h);
+  const quotient = dt / substeps;
+  for (let count = 0; count < substeps; count++) substep(world, quotient);
 };
 
 const substep = (world: World, h: number): void => {
@@ -1632,45 +1758,51 @@ const solveAllContacts = (world: World): void => {
   }
 };
 
-/** A blow: impulse `impulse` (N s) at world point `at` on body `b`. */
+/** A blow: impulse `impulse` (N s) at world point `at` on body `bound`. */
 export const strike = (
   world: World,
-  b: number,
+  bound: number,
   at: ReadonlyFloats,
   impulse: ReadonlyFloats,
 ): void => {
-  const s = world.scratch;
-  const x = world.position;
-  const m = 1 / world.mass[b];
-  for (let c = 0; c < 3; c++) {
-    world.velocity[3 * b + c] += impulse[c] * m;
-    s[S_R1 + c] = at[c] - x[3 * b + c];
-    s[S_P + c] = impulse[c];
+  const scratch = world.scratch;
+  const position = world.position;
+  const quotient = 1 / world.mass[bound];
+  for (let code = 0; code < 3; code++) {
+    world.velocity[3 * bound + code] += impulse[code] * quotient;
+    scratch[S_R1 + code] = at[code] - position[3 * bound + code];
+    scratch[S_P + code] = impulse[code];
   }
-  crossInto(s, S_R1, S_P);
-  inverseInertia(world, b, s, S_T, s, S_W);
-  for (let c = 0; c < 3; c++) world.angularVelocity[3 * b + c] += s[S_T + c];
+  crossInto(scratch, S_R1, S_P);
+  inverseInertia(world, bound, scratch, S_T, scratch, S_W);
+  for (let code = 0; code < 3; code++)
+    world.angularVelocity[3 * bound + code] += scratch[S_T + code];
 };
 
-/** A point given in body `b`'s own frame, in world space. */
-export const pointOn = (out: Floats, world: World, b: number, local: ReadonlyFloats): Floats => {
-  rotateBy(out, 0, world.orientation, b, local, 0);
-  out[0] += world.position[3 * b];
-  out[1] += world.position[3 * b + 1];
-  out[2] += world.position[3 * b + 2];
+/** A point given in body `bound`'s own frame, in world space. */
+export const pointOn = (
+  out: Floats,
+  world: World,
+  bound: number,
+  local: ReadonlyFloats,
+): Floats => {
+  rotateBy(out, 0, world.orientation, bound, local, 0);
+  out[0] += world.position[3 * bound];
+  out[1] += world.position[3 * bound + 1];
+  out[2] += world.position[3 * bound + 2];
   return out;
 };
 
 /** The child's rotation relative to its parent now, `[x, y, z, w]`: what its muscle aims to make `target`. */
 export const jointRotation = (out: Floats, world: World, joint: Joint): Floats => {
   relative(world, joint.parent, joint.child);
-  for (let c = 0; c < 4; c++) out[c] = world.scratch[S_Q2 + c];
+  for (let code = 0; code < 4; code++) out[code] = world.scratch[S_Q2 + code];
   return out;
 };
 
-/** The rotation vector (axis × angle) of unit quaternion `q`, the short way round. */
-export const toRotationVector = (out: Floats, q: ReadonlyFloats): Floats => {
-  rotationVector(out, 0, q, 0);
+/** The rotation vector (axis × angle) of unit quaternion `quaternion`, the short way round. */
+export const toRotationVector = (out: Floats, quaternion: ReadonlyFloats): Floats => {
+  rotationVector(out, 0, quaternion, 0);
   return out;
 };
 
@@ -1680,13 +1812,17 @@ const GROUND: ReadonlyFloats = [0, 1, 0, 0];
 export const lowestClearance = (world: World): number => {
   const ground = Option.getOrElse(world.ground, () => GROUND);
   let low = Infinity;
-  for (let b = 0; b < world.count; b++) {
-    worldCapsule(world, b, world.capsuleA);
-    const c = world.capsuleA;
-    for (let o = 0; o <= 3; o += 3)
+  for (let bound = 0; bound < world.count; bound++) {
+    worldCapsule(world, bound, world.capsuleA);
+    const capsuleA = world.capsuleA;
+    for (let value = 0; value <= 3; value += 3)
       low = Math.min(
         low,
-        ground[0] * c[o] + ground[1] * c[o + 1] + ground[2] * c[o + 2] + ground[3] - c[6],
+        ground[0] * capsuleA[value] +
+          ground[1] * capsuleA[value + 1] +
+          ground[2] * capsuleA[value + 2] +
+          ground[3] -
+          capsuleA[6],
       );
   }
   return low;
@@ -1694,40 +1830,49 @@ export const lowestClearance = (world: World): number => {
 
 /** Total kinetic energy, ½mv² + ½ωᵀIω, of the dynamic bodies, in joules. */
 export const kineticEnergy = (world: World): number => {
-  const s = world.scratch;
+  const scratch = world.scratch;
   let energy = 0;
-  for (let b = 0; b < world.count; b++) {
-    if (!isDynamic(world, b)) continue;
-    const v = world.velocity;
-    energy += 0.5 * world.mass[b] * (v[3 * b] ** 2 + v[3 * b + 1] ** 2 + v[3 * b + 2] ** 2);
-    const q = world.orientation;
-    const w = world.angularVelocity;
-    rotate(
-      s,
-      S_T,
-      -q[4 * b],
-      -q[4 * b + 1],
-      -q[4 * b + 2],
-      q[4 * b + 3],
-      w[3 * b],
-      w[3 * b + 1],
-      w[3 * b + 2],
-    );
-    const I = world.inertia;
+  for (let bound = 0; bound < world.count; bound++) {
+    if (!isDynamic(world, bound)) continue;
+    const velocity = world.velocity;
     energy +=
       0.5 *
-      (I[3 * b] * s[S_T] ** 2 + I[3 * b + 1] * s[S_T + 1] ** 2 + I[3 * b + 2] * s[S_T + 2] ** 2);
+      world.mass[bound] *
+      (velocity[3 * bound] ** 2 + velocity[3 * bound + 1] ** 2 + velocity[3 * bound + 2] ** 2);
+    const orientation = world.orientation;
+    const angularVelocity = world.angularVelocity;
+    rotate(
+      scratch,
+      S_T,
+      -orientation[4 * bound],
+      -orientation[4 * bound + 1],
+      -orientation[4 * bound + 2],
+      orientation[4 * bound + 3],
+      angularVelocity[3 * bound],
+      angularVelocity[3 * bound + 1],
+      angularVelocity[3 * bound + 2],
+    );
+    const inertia = world.inertia;
+    energy +=
+      0.5 *
+      (inertia[3 * bound] * scratch[S_T] ** 2 +
+        inertia[3 * bound + 1] * scratch[S_T + 1] ** 2 +
+        inertia[3 * bound + 2] * scratch[S_T + 2] ** 2);
   }
   return energy;
 };
 
 /** Total potential energy of the dynamic bodies in the world's gravity, in joules (zero at the origin). */
 export const potentialEnergy = (world: World): number => {
-  const g = world.gravity;
-  const x = world.position;
+  const gravity = world.gravity;
+  const position = world.position;
   let energy = 0;
-  for (let b = 0; b < world.count; b++)
-    if (isDynamic(world, b))
-      energy -= world.mass[b] * (g[0] * x[3 * b] + g[1] * x[3 * b + 1] + g[2] * x[3 * b + 2]);
+  for (let bound = 0; bound < world.count; bound++)
+    if (isDynamic(world, bound))
+      energy -=
+        world.mass[bound] *
+        (gravity[0] * position[3 * bound] +
+          gravity[1] * position[3 * bound + 1] +
+          gravity[2] * position[3 * bound + 2]);
   return energy;
 };

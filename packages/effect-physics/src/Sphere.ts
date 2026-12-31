@@ -27,7 +27,7 @@ export type Record = typeof Record.Type;
 /** A new empty sphere (`f64` unless stated). */
 export const make = (precision: Precision = "f64"): Sphere => makeEmpty(alloc(4, precision));
 
-export const clone = (s: ReadonlyFloats): Sphere => copy(alloc(4), s);
+export const clone = (scale: ReadonlyFloats): Sphere => copy(alloc(4), scale);
 
 export const set = (out: Sphere, center: ReadonlyFloats, radius: number): Sphere => {
   out[0] = center[0];
@@ -37,16 +37,16 @@ export const set = (out: Sphere, center: ReadonlyFloats, radius: number): Sphere
   return out;
 };
 
-export const copy = (out: Sphere, s: ReadonlyFloats): Sphere => set(out, s, s[3]);
+export const copy = (out: Sphere, scale: ReadonlyFloats): Sphere => set(out, scale, scale[3]);
 
-export const toRecord = (s: ReadonlyFloats): Record => ({
-  center: Vector3.toRecord(s),
-  radius: s[3],
+export const toRecord = (scale: ReadonlyFloats): Record => ({
+  center: Vector3.toRecord(scale),
+  radius: scale[3],
 });
 
-export const fromRecord = (out: Sphere, r: Record): Sphere => {
-  Vector3.fromRecord(out, r.center);
-  out[3] = r.radius;
+export const fromRecord = (out: Sphere, result: Record): Sphere => {
+  Vector3.fromRecord(out, result.center);
+  out[3] = result.radius;
   return out;
 };
 
@@ -58,7 +58,7 @@ export const makeEmpty = (out: Sphere): Sphere => {
   return out;
 };
 
-export const isEmpty = (s: ReadonlyFloats): boolean => s[3] < 0;
+export const isEmpty = (scale: ReadonlyFloats): boolean => scale[3] < 0;
 
 const _box = Box3.make();
 
@@ -67,7 +67,7 @@ export const setFromPoints = (out: Sphere, points: ReadonlyArray<ReadonlyFloats>
   if (Box3.isEmpty(Box3.setFromPoints(_box, points))) return makeEmpty(out);
   Box3.getCenter(out, _box);
   let r2 = 0;
-  for (const p of points) r2 = Math.max(r2, Vector3.distanceToSquared(out, p));
+  for (const point of points) r2 = Math.max(r2, Vector3.distanceToSquared(out, point));
   out[3] = Math.sqrt(r2);
   return out;
 };
@@ -83,112 +83,125 @@ export const setFromColumns = (
   const cx = out[0],
     cy = out[1],
     cz = out[2];
-  const { x, y, z } = columns;
+  const { x: firstReadonlyColumn, y: secondReadonlyColumn, z: thirdReadonlyColumn } = columns;
   let r2 = 0;
-  for (let i = 0; i < count; i++) {
-    const dx = x[i] - cx,
-      dy = y[i] - cy,
-      dz = z[i] - cz;
+  for (let index = 0; index < count; index++) {
+    const dx = firstReadonlyColumn[index] - cx,
+      dy = secondReadonlyColumn[index] - cy,
+      dz = thirdReadonlyColumn[index] - cz;
     r2 = Math.max(r2, dx * dx + dy * dy + dz * dz);
   }
   out[3] = Math.sqrt(r2);
   return out;
 };
 
-export const containsPoint = (s: ReadonlyFloats, p: ReadonlyFloats): boolean =>
-  Vector3.distanceToSquared(s, p) <= s[3] * s[3];
+export const containsPoint = (scale: ReadonlyFloats, position: ReadonlyFloats): boolean =>
+  Vector3.distanceToSquared(scale, position) <= scale[3] * scale[3];
 
-/** The distance from `p` to the surface: negative inside. */
-export const distanceToPoint = (s: ReadonlyFloats, p: ReadonlyFloats): number =>
-  Vector3.distanceTo(s, p) - s[3];
+/** The distance from `position` to the surface: negative inside. */
+export const distanceToPoint = (scale: ReadonlyFloats, position: ReadonlyFloats): number =>
+  Vector3.distanceTo(scale, position) - scale[3];
 
-export const intersectsSphere = (a: ReadonlyFloats, b: ReadonlyFloats): boolean => {
-  const r = a[3] + b[3];
-  return Vector3.distanceToSquared(a, b) <= r * r;
+export const intersectsSphere = (left: ReadonlyFloats, right: ReadonlyFloats): boolean => {
+  const sum = left[3] + right[3];
+  return Vector3.distanceToSquared(left, right) <= sum * sum;
 };
 
-export const intersectsBox = (s: ReadonlyFloats, box: ReadonlyFloats): boolean =>
-  Box3.intersectsSphere(box, s);
+export const intersectsBox = (scale: ReadonlyFloats, box: ReadonlyFloats): boolean =>
+  Box3.intersectsSphere(box, scale);
 
 /** Whether the sphere touches a plane (`[nx, ny, nz, constant]`). */
-export const intersectsPlane = (s: ReadonlyFloats, plane: ReadonlyFloats): boolean =>
-  Math.abs(Vector3.dot(plane, s) + plane[3]) <= s[3];
+export const intersectsPlane = (scale: ReadonlyFloats, plane: ReadonlyFloats): boolean =>
+  Math.abs(Vector3.dot(plane, scale) + plane[3]) <= scale[3];
 
-/** The point in the sphere closest to `p`. */
-export const clampPoint = (out: Floats, s: ReadonlyFloats, p: ReadonlyFloats): Floats => {
-  const d2 = Vector3.distanceToSquared(s, p);
-  Vector3.copy(out, p);
-  if (d2 > s[3] * s[3]) {
-    Vector3.sub(out, out, s);
+/** The point in the sphere closest to `position`. */
+export const clampPoint = (
+  out: Floats,
+  scale: ReadonlyFloats,
+  position: ReadonlyFloats,
+): Floats => {
+  const d2 = Vector3.distanceToSquared(scale, position);
+  Vector3.copy(out, position);
+  if (d2 > scale[3] * scale[3]) {
+    Vector3.sub(out, out, scale);
     Vector3.normalize(out, out);
-    Vector3.addScaledVector(out, s, out, s[3]);
+    Vector3.addScaledVector(out, scale, out, scale[3]);
   }
   return out;
 };
 
 /** The box around the sphere; empty when the sphere is. */
-export const getBoundingBox = (out: Floats, s: ReadonlyFloats): Floats => {
-  if (isEmpty(s)) return Box3.makeEmpty(out);
-  const r = s[3];
-  out[0] = s[0] - r;
-  out[1] = s[1] - r;
-  out[2] = s[2] - r;
-  out[3] = s[0] + r;
-  out[4] = s[1] + r;
-  out[5] = s[2] + r;
+export const getBoundingBox = (out: Floats, scale: ReadonlyFloats): Floats => {
+  if (isEmpty(scale)) return Box3.makeEmpty(out);
+  const radius = scale[3];
+  out[0] = scale[0] - radius;
+  out[1] = scale[1] - radius;
+  out[2] = scale[2] - radius;
+  out[3] = scale[0] + radius;
+  out[4] = scale[1] + radius;
+  out[5] = scale[2] + radius;
   return out;
 };
 
 /** The sphere through a 4×4 matrix: its centre moved, its radius scaled by the largest axis scale. */
-export const applyMatrix4 = (out: Sphere, s: ReadonlyFloats, m: ReadonlyFloats): Sphere => {
-  const r = s[3];
-  Vector3.applyMatrix4(out, s, m);
-  out[3] = r * Matrix4.getMaxScaleOnAxis(m);
+export const applyMatrix4 = (
+  out: Sphere,
+  scale: ReadonlyFloats,
+  matrix: ReadonlyFloats,
+): Sphere => {
+  const radius = scale[3];
+  Vector3.applyMatrix4(out, scale, matrix);
+  out[3] = radius * Matrix4.getMaxScaleOnAxis(matrix);
   return out;
 };
 
-export const translate = (out: Sphere, s: ReadonlyFloats, offset: ReadonlyFloats): Sphere => {
-  const r = s[3];
-  Vector3.add(out, s, offset);
-  out[3] = r;
+export const translate = (out: Sphere, scale: ReadonlyFloats, offset: ReadonlyFloats): Sphere => {
+  const radius = scale[3];
+  Vector3.add(out, scale, offset);
+  out[3] = radius;
   return out;
 };
 
-/** The smallest sphere holding `s` and `p`. */
-export const expandByPoint = (out: Sphere, s: ReadonlyFloats, p: ReadonlyFloats): Sphere => {
-  if (isEmpty(s)) return set(out, p, 0);
-  const r = s[3];
-  const d2 = Vector3.distanceToSquared(p, s);
-  if (d2 <= r * r) return copy(out, s);
-  const d = Math.sqrt(d2);
-  const half = (d - r) / 2;
-  const k = half / d;
-  const cx = s[0],
-    cy = s[1],
-    cz = s[2];
-  out[0] = cx + (p[0] - cx) * k;
-  out[1] = cy + (p[1] - cy) * k;
-  out[2] = cz + (p[2] - cz) * k;
-  out[3] = r + half;
+/** The smallest sphere holding `scale` and `position`. */
+export const expandByPoint = (
+  out: Sphere,
+  scale: ReadonlyFloats,
+  position: ReadonlyFloats,
+): Sphere => {
+  if (isEmpty(scale)) return set(out, position, 0);
+  const radius = scale[3];
+  const d2 = Vector3.distanceToSquared(position, scale);
+  if (d2 <= radius * radius) return copy(out, scale);
+  const root = Math.sqrt(d2);
+  const half = (root - radius) / 2;
+  const quotient = half / root;
+  const cx = scale[0],
+    cy = scale[1],
+    cz = scale[2];
+  out[0] = cx + (position[0] - cx) * quotient;
+  out[1] = cy + (position[1] - cy) * quotient;
+  out[2] = cz + (position[2] - cz) * quotient;
+  out[3] = radius + half;
   return out;
 };
 
 const _p = Vector3.make();
 const _d = Vector3.make();
 
-/** A sphere holding both `a` and `b`. */
-export const union = (out: Sphere, a: ReadonlyFloats, b: ReadonlyFloats): Sphere => {
-  if (isEmpty(b)) return copy(out, a);
-  if (isEmpty(a)) return copy(out, b);
-  if (Vector3.equals(a, b)) return set(out, a, Math.max(a[3], b[3]));
-  Vector3.setLength(_d, Vector3.sub(_d, b, a), b[3]);
-  const bx = b[0],
-    by = b[1],
-    bz = b[2];
-  copy(out, a);
+/** A sphere holding both `first` and `second`. */
+export const union = (out: Sphere, first: ReadonlyFloats, second: ReadonlyFloats): Sphere => {
+  if (isEmpty(second)) return copy(out, first);
+  if (isEmpty(first)) return copy(out, second);
+  if (Vector3.equals(first, second)) return set(out, first, Math.max(first[3], second[3]));
+  Vector3.setLength(_d, Vector3.sub(_d, second, first), second[3]);
+  const bx = second[0],
+    by = second[1],
+    bz = second[2];
+  copy(out, first);
   expandByPoint(out, out, Vector3.set(_p, bx + _d[0], by + _d[1], bz + _d[2]));
   expandByPoint(out, out, Vector3.set(_p, bx - _d[0], by - _d[1], bz - _d[2]));
   return out;
 };
 
-export const equals = (a: ReadonlyFloats, b: ReadonlyFloats): boolean => equalsN(a, b, 4);
+export const equals = (left: ReadonlyFloats, right: ReadonlyFloats): boolean =>
+  equalsN(left, right, 4);

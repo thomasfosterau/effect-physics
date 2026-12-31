@@ -13,21 +13,31 @@ import * as Vector3 from "../src/Vector3.ts";
 import * as Vector3Columns from "../src/Vector3Columns.ts";
 
 const assertClose = (actual: ArrayLike<number>, expected: ArrayLike<number>, epsilon = 1e-9) => {
-  for (let i = 0; i < expected.length; i++)
+  for (let index = 0; index < expected.length; index++)
     assert.isTrue(
-      Math.abs(actual[i] - expected[i]) <= epsilon,
+      Math.abs(actual[index] - expected[index]) <= epsilon,
       `[${Array.from(actual).join(", ")}] ≉ [${Array.from(expected).join(", ")}]`,
     );
 };
 
 describe("out arguments", () => {
   it("may alias an input", () => {
-    const a = Vector3.make(1, 0, 0);
-    assert.deepStrictEqual(Array.from(Vector3.cross(a, a, [0, 1, 0])), [0, 0, 1]);
-    const q = Quaternion.setFromAxisAngle(Quaternion.make(), [0, 0, 1], Math.PI / 2);
-    const m = Matrix4.makeRotationZ(Matrix4.make(), 0.3);
-    assertClose(Matrix4.multiply(m, m, m), Matrix4.makeRotationZ(Matrix4.make(), 0.6));
-    assertClose(Quaternion.multiply(q, q, q), [0, 0, 1, 0]);
+    const vector3 = Vector3.make(1, 0, 0);
+    assert.deepStrictEqual(Array.from(Vector3.cross(vector3, vector3, [0, 1, 0])), [0, 0, 1]);
+    const setFromAxisAngleResult = Quaternion.setFromAxisAngle(
+      Quaternion.make(),
+      [0, 0, 1],
+      Math.PI / 2,
+    );
+    const rotationZ = Matrix4.makeRotationZ(Matrix4.make(), 0.3);
+    assertClose(
+      Matrix4.multiply(rotationZ, rotationZ, rotationZ),
+      Matrix4.makeRotationZ(Matrix4.make(), 0.6),
+    );
+    assertClose(
+      Quaternion.multiply(setFromAxisAngleResult, setFromAxisAngleResult, setFromAxisAngleResult),
+      [0, 0, 1, 0],
+    );
   });
 
   it("work on f32 storage and views into a larger buffer", () => {
@@ -40,14 +50,22 @@ describe("out arguments", () => {
 
 describe("Quaternion", () => {
   it("setFromUnitVectors turns a vector onto its opposite", () => {
-    const q = Quaternion.setFromUnitVectors(Quaternion.make(), [1, 0, 0], [-1, 0, 0]);
-    assertClose(Vector3.applyQuaternion(Vector3.make(), [1, 0, 0], q), [-1, 0, 0]);
+    const setFromUnitVectorsResult = Quaternion.setFromUnitVectors(
+      Quaternion.make(),
+      [1, 0, 0],
+      [-1, 0, 0],
+    );
+    assertClose(
+      Vector3.applyQuaternion(Vector3.make(), [1, 0, 0], setFromUnitVectorsResult),
+      [-1, 0, 0],
+    );
   });
 
   it("integrate turns at the angular velocity", () => {
-    const q = Quaternion.make();
-    for (let i = 0; i < 100; i++) Quaternion.integrate(q, q, [0, Math.PI, 0], 0.01);
-    assertClose(Vector3.applyQuaternion(Vector3.make(), [1, 0, 0], q), [-1, 0, 0], 1e-9);
+    const quaternion = Quaternion.make();
+    for (let index = 0; index < 100; index++)
+      Quaternion.integrate(quaternion, quaternion, [0, Math.PI, 0], 0.01);
+    assertClose(Vector3.applyQuaternion(Vector3.make(), [1, 0, 0], quaternion), [-1, 0, 0], 1e-9);
   });
 
   it("normalize of zero is the identity", () => {
@@ -60,15 +78,17 @@ describe("Quaternion", () => {
 
 describe("Matrix4", () => {
   it("invert of a singular matrix is zero", () => {
-    const m = Matrix4.makeScale(Matrix4.make(), 1, 0, 1);
-    assert.isTrue(Array.from(Matrix4.invert(Matrix4.make(), m)).every((x) => x === 0));
+    const scale = Matrix4.makeScale(Matrix4.make(), 1, 0, 1);
+    assert.isTrue(
+      Array.from(Matrix4.invert(Matrix4.make(), scale)).every((xCoord) => xCoord === 0),
+    );
   });
 
   it("decompose puts a mirror on the x scale", () => {
-    const m = Matrix4.makeScale(Matrix4.make(), 2, -3, 4);
-    const s = Vector3.make();
-    Matrix4.decompose(m, Vector3.make(), Quaternion.make(), s);
-    assertClose(s, [-2, 3, 4]);
+    const scale = Matrix4.makeScale(Matrix4.make(), 2, -3, 4);
+    const vector3 = Vector3.make();
+    Matrix4.decompose(scale, Vector3.make(), Quaternion.make(), vector3);
+    assertClose(vector3, [-2, 3, 4]);
   });
 });
 
@@ -82,9 +102,9 @@ describe("bounds", () => {
   });
 
   it("intersect of disjoint boxes is empty", () => {
-    const a = Box3.set(Box3.make(), [0, 0, 0], [1, 1, 1]);
-    const b = Box3.set(Box3.make(), [2, 2, 2], [3, 3, 3]);
-    assert.isTrue(Box3.isEmpty(Box3.intersect(Box3.make(), a, b)));
+    const firstSetResult = Box3.set(Box3.make(), [0, 0, 0], [1, 1, 1]);
+    const secondSetResult = Box3.set(Box3.make(), [2, 2, 2], [3, 3, 3]);
+    assert.isTrue(Box3.isEmpty(Box3.intersect(Box3.make(), firstSetResult, secondSetResult)));
   });
 
   it("setFromColumns agrees with setFromArray", () => {
@@ -97,11 +117,13 @@ describe("bounds", () => {
   });
 
   it("Sphere union holds both spheres", () => {
-    const a = Sphere.set(Sphere.make(), [0, 0, 0], 1);
-    const b = Sphere.set(Sphere.make(), [4, 0, 0], 1);
-    const u = Sphere.union(Sphere.make(), a, b);
-    assertClose(u, [2, 0, 0, 3]);
-    assert.isTrue(Sphere.equals(Sphere.union(Sphere.make(), Sphere.make(), a), a));
+    const firstSetResult = Sphere.set(Sphere.make(), [0, 0, 0], 1);
+    const secondSetResult = Sphere.set(Sphere.make(), [4, 0, 0], 1);
+    const unionResult = Sphere.union(Sphere.make(), firstSetResult, secondSetResult);
+    assertClose(unionResult, [2, 0, 0, 3]);
+    assert.isTrue(
+      Sphere.equals(Sphere.union(Sphere.make(), Sphere.make(), firstSetResult), firstSetResult),
+    );
   });
 
   it("Sphere setFromPoints of nothing is empty", () => {
@@ -144,64 +166,72 @@ describe("Frustum", () => {
 
 describe("Color", () => {
   it("hex round-trips through linear storage", () => {
-    const c = Color.setHex(Color.make(), 0xff8800);
-    assert.strictEqual(Color.getHexString(c), "ff8800");
-    assert.isBelow(c[1], 0.53 * 0.53);
+    const setHexResult = Color.setHex(Color.make(), 0xff8800);
+    assert.strictEqual(Color.getHexString(setHexResult), "ff8800");
+    assert.isBelow(setHexResult[1], 0.53 * 0.53);
   });
 
   it("setStyle reads CSS and rejects what it doesn't know", () => {
-    const c = Color.make();
-    assert.isTrue(Color.setStyle(c, "rgb(255, 0, 0)"));
-    assert.strictEqual(Color.getHex(c), 0xff0000);
-    assert.isTrue(Color.setStyle(c, "#0f0"));
-    assert.strictEqual(Color.getHex(c), 0x00ff00);
-    assert.isTrue(Color.setStyle(c, "SkyBlue"));
-    assert.strictEqual(Color.getHex(c), 0x87ceeb);
-    assert.isFalse(Color.setStyle(c, "chartreuse-ish"));
-    assert.strictEqual(Color.getHex(c), 0x87ceeb);
+    const color = Color.make();
+    assert.isTrue(Color.setStyle(color, "rgb(255, 0, 0)"));
+    assert.strictEqual(Color.getHex(color), 0xff0000);
+    assert.isTrue(Color.setStyle(color, "#0f0"));
+    assert.strictEqual(Color.getHex(color), 0x00ff00);
+    assert.isTrue(Color.setStyle(color, "SkyBlue"));
+    assert.strictEqual(Color.getHex(color), 0x87ceeb);
+    assert.isFalse(Color.setStyle(color, "chartreuse-ish"));
+    assert.strictEqual(Color.getHex(color), 0x87ceeb);
   });
 
   it("HSL round-trips", () => {
-    const c = Color.setHSL(Color.make(), 0.6, 0.5, 0.4);
-    assertClose(Color.getHSL([0, 0, 0], c), [0.6, 0.5, 0.4]);
+    const setHSLResult = Color.setHSL(Color.make(), 0.6, 0.5, 0.4);
+    assertClose(Color.getHSL([0, 0, 0], setHSLResult), [0.6, 0.5, 0.4]);
   });
 });
 
 describe("Vector3Columns", () => {
   it("agrees with Vector3 row by row", () => {
-    const n = 5;
-    const a = Vector3Columns.make(n),
-      b = Vector3Columns.make(n);
-    for (let i = 0; i < n; i++) {
-      Vector3Columns.put(a, i, [i, i * 2 - 3, 1 - i]);
-      Vector3Columns.put(b, i, [2 - i, i * i, 0.5]);
+    const count = 5;
+    const firstVector3Columns = Vector3Columns.make(count),
+      secondVector3Columns = Vector3Columns.make(count);
+    for (let index = 0; index < count; index++) {
+      Vector3Columns.put(firstVector3Columns, index, [index, index * 2 - 3, 1 - index]);
+      Vector3Columns.put(secondVector3Columns, index, [2 - index, index * index, 0.5]);
     }
-    const q = Quaternion.setFromAxisAngle(Quaternion.make(), [0, 1, 0], 0.7);
-    const crossed = Vector3Columns.cross(Vector3Columns.make(n), a, b);
-    const rotated = Vector3Columns.applyQuaternion(Vector3Columns.make(n), a, q);
-    const lengths = Vector3Columns.length(new Float64Array(n), a);
+    const setFromAxisAngleResult = Quaternion.setFromAxisAngle(Quaternion.make(), [0, 1, 0], 0.7);
+    const crossed = Vector3Columns.cross(
+      Vector3Columns.make(count),
+      firstVector3Columns,
+      secondVector3Columns,
+    );
+    const rotated = Vector3Columns.applyQuaternion(
+      Vector3Columns.make(count),
+      firstVector3Columns,
+      setFromAxisAngleResult,
+    );
+    const lengths = Vector3Columns.length(new Float64Array(count), firstVector3Columns);
     const row = Vector3.make(),
       va = Vector3.make(),
       vb = Vector3.make();
-    for (let i = 0; i < n; i++) {
-      Vector3Columns.get(va, a, i);
-      Vector3Columns.get(vb, b, i);
-      assertClose(Vector3Columns.get(row, crossed, i), Vector3.cross(Vector3.make(), va, vb));
+    for (let index = 0; index < count; index++) {
+      Vector3Columns.get(va, firstVector3Columns, index);
+      Vector3Columns.get(vb, secondVector3Columns, index);
+      assertClose(Vector3Columns.get(row, crossed, index), Vector3.cross(Vector3.make(), va, vb));
       assertClose(
-        Vector3Columns.get(row, rotated, i),
-        Vector3.applyQuaternion(Vector3.make(), va, q),
+        Vector3Columns.get(row, rotated, index),
+        Vector3.applyQuaternion(Vector3.make(), va, setFromAxisAngleResult),
       );
-      assertClose([lengths[i]], [Vector3.length(va)]);
+      assertClose([lengths[index]], [Vector3.length(va)]);
     }
   });
 });
 
 describe("records", () => {
   it("round-trip and reject non-finite components", () => {
-    const v = Vector3.make(1, 2, 3);
-    const record = Vector3.toRecord(v);
+    const vector3 = Vector3.make(1, 2, 3);
+    const record = Vector3.toRecord(vector3);
     assert.deepStrictEqual(Schema.decodeSync(Vector3.Record)(record), { x: 1, y: 2, z: 3 });
-    assert.isTrue(Vector3.equals(Vector3.fromRecord(Vector3.make(), record), v));
+    assert.isTrue(Vector3.equals(Vector3.fromRecord(Vector3.make(), record), vector3));
     assert.throws(() => Schema.decodeSync(Vector3.Record)({ x: NaN, y: 0, z: 0 }));
     assert.deepStrictEqual(
       Schema.decodeSync(Box3.Record)(Box3.toRecord(Box3.make())).min.x,
@@ -212,7 +242,7 @@ describe("records", () => {
 
 describe("DataUtils", () => {
   it("half floats round-trip exactly representable values", () => {
-    for (const x of [0, 1, -2, 0.5, 65504, 2 ** -14])
-      assert.strictEqual(DataUtils.fromHalfFloat(DataUtils.toHalfFloat(x)), x);
+    for (const xCoord of [0, 1, -2, 0.5, 65504, 2 ** -14])
+      assert.strictEqual(DataUtils.fromHalfFloat(DataUtils.toHalfFloat(xCoord)), xCoord);
   });
 });

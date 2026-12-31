@@ -35,8 +35,8 @@ export interface SecondOrderSystem {
 }
 
 /** A first-order system with preallocated scratch. */
-export const make = (f: Derivative, dimension: number): System => ({
-  f,
+export const make = (derivative: Derivative, dimension: number): System => ({
+  f: derivative,
   dimension,
   k: Array.from({ length: 7 }, () => new Float64Array(dimension)),
   stage: new Float64Array(dimension),
@@ -60,15 +60,15 @@ export const makeSecondOrder = (
  */
 export const fromSecondOrder = (acceleration: Acceleration, dimension: number): System => {
   const state = new Float64Array(2 * dimension);
-  const x = state.subarray(0, dimension);
-  const v = state.subarray(dimension);
-  const a = new Float64Array(dimension);
-  return make((out, y, t) => {
-    for (let i = 0; i < 2 * dimension; i++) state[i] = y[i];
-    acceleration(a, x, v, t);
-    for (let i = 0; i < dimension; i++) {
-      out[i] = v[i];
-      out[dimension + i] = a[i];
+  const firstSubarrayResult = state.subarray(0, dimension);
+  const secondSubarrayResult = state.subarray(dimension);
+  const value = new Float64Array(dimension);
+  return make((out, outputs, time) => {
+    for (let index = 0; index < 2 * dimension; index++) state[index] = outputs[index];
+    acceleration(value, firstSubarrayResult, secondSubarrayResult, time);
+    for (let index = 0; index < dimension; index++) {
+      out[index] = secondSubarrayResult[index];
+      out[dimension + index] = value[index];
     }
   }, 2 * dimension);
 };
@@ -77,14 +77,14 @@ export const fromSecondOrder = (acceleration: Acceleration, dimension: number): 
 export const euler = (
   out: Floats,
   system: System,
-  y: ReadonlyFloats,
-  t: number,
+  outputs: ReadonlyFloats,
+  time: number,
   dt: number,
 ): Floats => {
-  const n = system.dimension;
+  const dimension = system.dimension;
   const k1 = system.k[0];
-  system.f(k1, y, t);
-  for (let i = 0; i < n; i++) out[i] = y[i] + dt * k1[i];
+  system.f(k1, outputs, time);
+  for (let index = 0; index < dimension; index++) out[index] = outputs[index] + dt * k1[index];
   return out;
 };
 
@@ -94,44 +94,45 @@ export const euler = (
  * energy of an oscillating system bounded, which is why game physics uses it.
  */
 export const semiImplicitEuler = (
-  x: Floats,
-  v: Floats,
+  inputs: Floats,
+  vector: Floats,
   system: SecondOrderSystem,
-  t: number,
+  time: number,
   dt: number,
 ): void => {
-  const n = system.dimension;
-  const a = system.a;
-  system.acceleration(a, x, v, t);
-  for (let i = 0; i < n; i++) {
-    v[i] += a[i] * dt;
-    x[i] += v[i] * dt;
+  const dimension = system.dimension;
+  const systemA = system.a;
+  system.acceleration(systemA, inputs, vector, time);
+  for (let index = 0; index < dimension; index++) {
+    vector[index] += systemA[index] * dt;
+    inputs[index] += vector[index] * dt;
   }
 };
 
-/** One classical fourth-order Runge–Kutta step. `out` may be `y`. */
+/** One classical fourth-order Runge–Kutta step. `out` may be `outputs`. */
 export const rk4 = (
   out: Floats,
   system: System,
-  y: ReadonlyFloats,
-  t: number,
+  outputs: ReadonlyFloats,
+  time: number,
   dt: number,
 ): Floats => {
-  const { dimension: n, f, k, stage } = system;
-  const k1 = k[0];
-  const k2 = k[1];
-  const k3 = k[2];
-  const k4 = k[3];
+  const { dimension, f: derivative, k: keys, stage } = system;
+  const k1 = keys[0];
+  const k2 = keys[1];
+  const k3 = keys[2];
+  const k4 = keys[3];
   const h2 = dt / 2;
-  f(k1, y, t);
-  for (let i = 0; i < n; i++) stage[i] = y[i] + h2 * k1[i];
-  f(k2, stage, t + h2);
-  for (let i = 0; i < n; i++) stage[i] = y[i] + h2 * k2[i];
-  f(k3, stage, t + h2);
-  for (let i = 0; i < n; i++) stage[i] = y[i] + dt * k3[i];
-  f(k4, stage, t + dt);
+  derivative(k1, outputs, time);
+  for (let index = 0; index < dimension; index++) stage[index] = outputs[index] + h2 * k1[index];
+  derivative(k2, stage, time + h2);
+  for (let index = 0; index < dimension; index++) stage[index] = outputs[index] + h2 * k2[index];
+  derivative(k3, stage, time + h2);
+  for (let index = 0; index < dimension; index++) stage[index] = outputs[index] + dt * k3[index];
+  derivative(k4, stage, time + dt);
   const h6 = dt / 6;
-  for (let i = 0; i < n; i++) out[i] = y[i] + h6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
+  for (let index = 0; index < dimension; index++)
+    out[index] = outputs[index] + h6 * (k1[index] + 2 * k2[index] + 2 * k3[index] + k4[index]);
   return out;
 };
 
@@ -165,70 +166,85 @@ const E6 = 22 / 525;
 const E7 = -1 / 40;
 
 /**
- * One Dormand–Prince step from `y` (with `k[0]` already holding `f(t, y)`),
+ * One Dormand–Prince step from `outputs` (with `k[0]` already holding `f(t, y)`),
  * leaving the fifth-order solution in `system.stage` and `f(t + dt, stage)`
  * in `k[6]`, and the RMS of the local error over `atol + rtol·|y|` in
  * `system.error`.
  */
-const dormandPrince = (system: System, y: ReadonlyFloats): void => {
-  const { dimension: n, f, k, stage, scalars } = system;
-  const t = scalars[0];
+const dormandPrince = (system: System, outputs: ReadonlyFloats): void => {
+  const { dimension, f: derivative, k: keys, stage, scalars } = system;
+  const scalar = scalars[0];
   const dt = scalars[1];
   const rtol = scalars[2];
   const atol = scalars[3];
-  const k1 = k[0];
-  const k2 = k[1];
-  const k3 = k[2];
-  const k4 = k[3];
-  const k5 = k[4];
-  const k6 = k[5];
-  const k7 = k[6];
-  for (let i = 0; i < n; i++) stage[i] = y[i] + dt * A21 * k1[i];
-  f(k2, stage, t + dt / 5);
-  for (let i = 0; i < n; i++) stage[i] = y[i] + dt * (A31 * k1[i] + A32 * k2[i]);
-  f(k3, stage, t + (3 * dt) / 10);
-  for (let i = 0; i < n; i++) stage[i] = y[i] + dt * (A41 * k1[i] + A42 * k2[i] + A43 * k3[i]);
-  f(k4, stage, t + (4 * dt) / 5);
-  for (let i = 0; i < n; i++)
-    stage[i] = y[i] + dt * (A51 * k1[i] + A52 * k2[i] + A53 * k3[i] + A54 * k4[i]);
-  f(k5, stage, t + (8 * dt) / 9);
-  for (let i = 0; i < n; i++)
-    stage[i] = y[i] + dt * (A61 * k1[i] + A62 * k2[i] + A63 * k3[i] + A64 * k4[i] + A65 * k5[i]);
-  f(k6, stage, t + dt);
-  for (let i = 0; i < n; i++)
-    stage[i] = y[i] + dt * (B1 * k1[i] + B3 * k3[i] + B4 * k4[i] + B5 * k5[i] + B6 * k6[i]);
-  f(k7, stage, t + dt);
+  const k1 = keys[0];
+  const k2 = keys[1];
+  const k3 = keys[2];
+  const k4 = keys[3];
+  const k5 = keys[4];
+  const k6 = keys[5];
+  const k7 = keys[6];
+  for (let index = 0; index < dimension; index++)
+    stage[index] = outputs[index] + dt * A21 * k1[index];
+  derivative(k2, stage, scalar + dt / 5);
+  for (let index = 0; index < dimension; index++)
+    stage[index] = outputs[index] + dt * (A31 * k1[index] + A32 * k2[index]);
+  derivative(k3, stage, scalar + (3 * dt) / 10);
+  for (let index = 0; index < dimension; index++)
+    stage[index] = outputs[index] + dt * (A41 * k1[index] + A42 * k2[index] + A43 * k3[index]);
+  derivative(k4, stage, scalar + (4 * dt) / 5);
+  for (let index = 0; index < dimension; index++)
+    stage[index] =
+      outputs[index] + dt * (A51 * k1[index] + A52 * k2[index] + A53 * k3[index] + A54 * k4[index]);
+  derivative(k5, stage, scalar + (8 * dt) / 9);
+  for (let index = 0; index < dimension; index++)
+    stage[index] =
+      outputs[index] +
+      dt *
+        (A61 * k1[index] + A62 * k2[index] + A63 * k3[index] + A64 * k4[index] + A65 * k5[index]);
+  derivative(k6, stage, scalar + dt);
+  for (let index = 0; index < dimension; index++)
+    stage[index] =
+      outputs[index] +
+      dt * (B1 * k1[index] + B3 * k3[index] + B4 * k4[index] + B5 * k5[index] + B6 * k6[index]);
+  derivative(k7, stage, scalar + dt);
   let sum = 0;
-  for (let i = 0; i < n; i++) {
+  for (let index = 0; index < dimension; index++) {
     const error =
-      dt * (E1 * k1[i] + E3 * k3[i] + E4 * k4[i] + E5 * k5[i] + E6 * k6[i] + E7 * k7[i]);
-    const scale = atol + rtol * Math.max(Math.abs(y[i]), Math.abs(stage[i]));
+      dt *
+      (E1 * k1[index] +
+        E3 * k3[index] +
+        E4 * k4[index] +
+        E5 * k5[index] +
+        E6 * k6[index] +
+        E7 * k7[index]);
+    const scale = atol + rtol * Math.max(Math.abs(outputs[index]), Math.abs(stage[index]));
     sum += (error / scale) ** 2;
   }
-  scalars[4] = n === 0 ? 0 : Math.sqrt(sum / n);
+  scalars[4] = dimension === 0 ? 0 : Math.sqrt(sum / dimension);
 };
 
 /**
  * One Dormand–Prince 5(4) step of fixed size: writes the fifth-order solution
- * into `out` (which may be `y`) and returns the local error estimate, scaled
+ * into `out` (which may be `outputs`) and returns the local error estimate, scaled
  * so that 1 means "at the tolerance".
  */
 export const rk45Step = (
   out: Floats,
   system: System,
-  y: ReadonlyFloats,
-  t: number,
+  outputs: ReadonlyFloats,
+  time: number,
   dt: number,
   tolerance: Tolerance = {},
 ): number => {
-  system.f(system.k[0], y, t);
+  system.f(system.k[0], outputs, time);
   const scalars = system.scalars;
-  scalars[0] = t;
+  scalars[0] = time;
   scalars[1] = dt;
   scalars[2] = tolerance.rtol ?? 1e-6;
   scalars[3] = tolerance.atol ?? 1e-9;
-  dormandPrince(system, y);
-  for (let i = 0; i < system.dimension; i++) out[i] = system.stage[i];
+  dormandPrince(system, outputs);
+  for (let index = 0; index < system.dimension; index++) out[index] = system.stage[index];
   return scalars[4];
 };
 
@@ -283,13 +299,13 @@ const stepFactor = (error: number): number =>
   error === 0 ? 5 : Math.min(5, Math.max(0.2, 0.9 * error ** -0.2));
 
 /** Makes `stage` the new state and `k[6]` the next step's `k[0]` (first same as last). */
-const accept = (y: Floats, system: System): void => {
-  const { k, stage } = system;
-  const k1 = k[0];
-  const k7 = k[6];
-  for (let i = 0; i < system.dimension; i++) {
-    y[i] = stage[i];
-    k1[i] = k7[i];
+const accept = (outputs: Floats, system: System): void => {
+  const { k: keys, stage } = system;
+  const k1 = keys[0];
+  const k7 = keys[6];
+  for (let index = 0; index < system.dimension; index++) {
+    outputs[index] = stage[index];
+    k1[index] = k7[index];
   }
 };
 
@@ -306,13 +322,13 @@ const settings = (options: Rk45Options, span: number) => {
 };
 
 /**
- * Integrates `y` in place from `t0` to `t1` (either direction) with adaptive
+ * Integrates `outputs` in place from `t0` to `t1` (either direction) with adaptive
  * Dormand–Prince 5(4) steps, the method of MATLAB's `ode45` and SciPy's
  * `RK45`: first-same-as-last, with a step controller that keeps each step's
  * local error within `atol + rtol·|y|`.
  */
 export const rk45 = (
-  y: Floats,
+  outputs: Floats,
   system: System,
   t0: number,
   t1: number,
@@ -322,33 +338,34 @@ export const rk45 = (
   const direction = t1 >= t0 ? 1 : -1;
   const { rtol, atol, maxStep, minStep, maxSteps, initialStep } = settings(options, span);
   const scalars = system.scalars;
-  let h = initialStep;
-  let t = t0;
+  let currentInitialStep = initialStep;
+  let currentT0 = t0;
   let accepted = 0;
   let rejected = 0;
-  system.f(system.k[0], y, t);
+  system.f(system.k[0], outputs, currentT0);
   scalars[2] = rtol;
   scalars[3] = atol;
-  while (direction * (t1 - t) > 0) {
+  while (direction * (t1 - currentT0) > 0) {
     if (accepted + rejected >= maxSteps)
-      return Result.fail(new Rk45Error({ reason: "TooManySteps", t }));
-    const remaining = Math.abs(t1 - t);
-    const last = h >= remaining;
-    const dt = direction * (last ? remaining : h);
-    scalars[0] = t;
+      return Result.fail(new Rk45Error({ reason: "TooManySteps", t: currentT0 }));
+    const remaining = Math.abs(t1 - currentT0);
+    const last = currentInitialStep >= remaining;
+    const dt = direction * (last ? remaining : currentInitialStep);
+    scalars[0] = currentT0;
     scalars[1] = dt;
-    dormandPrince(system, y);
+    dormandPrince(system, outputs);
     const error = scalars[4];
-    h = Math.min(maxStep, Math.abs(dt) * stepFactor(error));
+    currentInitialStep = Math.min(maxStep, Math.abs(dt) * stepFactor(error));
     if (error > 1) {
       rejected++;
-      if (h < minStep) return Result.fail(new Rk45Error({ reason: "StepTooSmall", t }));
+      if (currentInitialStep < minStep)
+        return Result.fail(new Rk45Error({ reason: "StepTooSmall", t: currentT0 }));
       continue;
     }
-    t = last ? t1 : t + dt;
+    currentT0 = last ? t1 : currentT0 + dt;
     accepted++;
-    accept(y, system);
-    if (options.onStep?.(t, y) === false) break;
+    accept(outputs, system);
+    if (options.onStep?.(currentT0, outputs) === false) break;
   }
-  return Result.succeed({ t, accepted, rejected, step: h });
+  return Result.succeed({ t: currentT0, accepted, rejected, step: currentInitialStep });
 };

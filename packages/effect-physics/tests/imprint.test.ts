@@ -16,16 +16,17 @@ const BOOT: Imprint.Contact = {
 };
 
 const max = (imp: Imprint.Imprint, ch: number) => {
-  let m = 0;
-  for (let i = ch; i < imp.data.length; i += Imprint.CHANNELS) m = Math.max(m, imp.data[i]);
-  return m;
+  let size = 0;
+  for (let index = ch; index < imp.data.length; index += Imprint.CHANNELS)
+    size = Math.max(size, imp.data[index]);
+  return size;
 };
 
 describe("stamp", () => {
   it("dents soft ground deeper, and dry ground crumbles more", () => {
     const dry = grid();
     const damp = grid();
-    for (let k = 0; k < 20; k++) {
+    for (let position = 0; position < 20; position++) {
       Imprint.stamp(dry, BOOT, DRY);
       Imprint.stamp(damp, BOOT, DAMP);
     }
@@ -35,7 +36,8 @@ describe("stamp", () => {
 
   it("never digs deeper than the soil's limit", () => {
     const imp = grid();
-    for (let k = 0; k < 2000; k++) Imprint.stamp(imp, { ...BOOT, force: 20000 }, DAMP);
+    for (let position = 0; position < 2000; position++)
+      Imprint.stamp(imp, { ...BOOT, force: 20000 }, DAMP);
     assert.isAtMost(max(imp, Imprint.DENT), DAMP.maxDepthMm);
   });
 
@@ -56,7 +58,7 @@ describe("stamp", () => {
 describe("sample", () => {
   it("finds the slope down into a hollow", () => {
     const imp = grid();
-    for (let k = 0; k < 10; k++) Imprint.stamp(imp, BOOT, DAMP);
+    for (let position = 0; position < 10; position++) Imprint.stamp(imp, BOOT, DAMP);
     const out = Imprint.sample(new Float64Array(Imprint.SAMPLE), imp, -0.04, 0, 0.02);
     assert.isAbove(out[Imprint.DENT], 0.5);
     // Deeper towards +x: the ground falls that way.
