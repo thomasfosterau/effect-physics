@@ -1,5 +1,11 @@
 # @thomasfosterau/effect-physics
 
+## 0.4.1
+
+### Patch Changes
+
+- [#81](https://github.com/thomasfosterau/effect-physics/pull/81) [`9c2890e`](https://github.com/thomasfosterau/effect-physics/commit/9c2890eef3726f1ce75d35d825ed6f499eb33243) Thanks [@thomasfosterau](https://github.com/thomasfosterau)! - Spell out the one-letter parameter names in the declarations and doc comments, so an editor shows what each argument is. Behaviour is unchanged.
+
 ## 0.4.0
 
 ### Minor Changes
