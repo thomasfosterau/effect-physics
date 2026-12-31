@@ -3,10 +3,10 @@ import * as Narrowphase from "../src/Narrowphase.ts";
 
 // A small deterministic stream of doubles for the tests.
 const lcg = (seed: number) => {
-  let s = seed >>> 0;
+  let shifted = seed >>> 0;
   return () => {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-    return s / 4294967296;
+    shifted = (Math.imul(shifted, 1664525) + 1013904223) >>> 0;
+    return shifted / 4294967296;
   };
 };
 
@@ -16,68 +16,81 @@ const point = (next: () => number, scale = 2) => [
   (next() - 0.5) * scale,
 ];
 
-const distance = (a: ArrayLike<number>, b: ArrayLike<number>) =>
-  Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const distance = (left: ArrayLike<number>, right: ArrayLike<number>) =>
+  Math.hypot(left[0] - right[0], left[1] - right[1], left[2] - right[2]);
 
 /** The capsule's core, sampled. */
-const core = (c: ArrayLike<number>, n = 200) =>
-  Array.from({ length: n + 1 }, (_, i) => [
-    c[0] + (c[3] - c[0]) * (i / n),
-    c[1] + (c[4] - c[1]) * (i / n),
-    c[2] + (c[5] - c[2]) * (i / n),
+const core = (current: ArrayLike<number>, count = 200) =>
+  Array.from({ length: count + 1 }, (_, index) => [
+    current[0] + (current[3] - current[0]) * (index / count),
+    current[1] + (current[4] - current[1]) * (index / count),
+    current[2] + (current[5] - current[2]) * (index / count),
   ]);
 
 /** Least distance between two capsules' cores, by sampling. */
-const sampledDistance = (a: ArrayLike<number>, b: ArrayLike<number>) => {
+const sampledDistance = (left: ArrayLike<number>, right: ArrayLike<number>) => {
   let best = Infinity;
-  for (const p of core(a, 100)) for (const q of core(b, 100)) best = Math.min(best, distance(p, q));
+  for (const value of core(left, 100))
+    for (const quotient of core(right, 100)) best = Math.min(best, distance(value, quotient));
   return best;
 };
 
 /** Least distance between two capsules' cores, exactly (checked against sampling below). */
-const coreDistance = (a: ArrayLike<number>, b: ArrayLike<number>) => {
-  const p = new Float64Array(3);
-  const q = new Float64Array(3);
+const coreDistance = (left: ArrayLike<number>, right: ArrayLike<number>) => {
+  const position = new Float64Array(3);
+  const quaternion = new Float64Array(3);
   Narrowphase.closestPointsSegmentSegment(
-    p,
-    q,
-    [a[0], a[1], a[2]],
-    [a[3], a[4], a[5]],
-    [b[0], b[1], b[2]],
-    [b[3], b[4], b[5]],
+    position,
+    quaternion,
+    [left[0], left[1], left[2]],
+    [left[3], left[4], left[5]],
+    [right[0], right[1], right[2]],
+    [right[3], right[4], right[5]],
   );
-  return distance(p, q);
+  return distance(position, quaternion);
 };
 
-const moved = (body: ArrayLike<number>, n: ArrayLike<number>, d: number, points: number) => {
+const moved = (
+  body: ArrayLike<number>,
+  normal: ArrayLike<number>,
+  value: number,
+  points: number,
+) => {
   const out = Array.from(body);
-  for (let k = 0; k < points; k++) for (let c = 0; c < 3; c++) out[3 * k + c] += n[c] * d;
+  for (let position = 0; position < points; position++)
+    for (let code = 0; code < 3; code++) out[3 * position + code] += normal[code] * value;
   return out;
 };
 
 describe("closest points", () => {
   it("segment–segment is no farther than any sampled pair, and lies on both", () => {
     const next = lcg(1);
-    const p = new Float64Array(3);
-    const q = new Float64Array(3);
+    const position = new Float64Array(3);
+    const quaternion = new Float64Array(3);
     for (let trial = 0; trial < 200; trial++) {
-      const a = [...point(next), ...point(next), 0];
-      const b = [...point(next), ...point(next), 0];
+      const first = [...point(next), ...point(next), 0];
+      const second = [...point(next), ...point(next), 0];
       // Parallel and degenerate segments too.
       if (trial % 10 === 0)
-        b.splice(3, 3, b[0] + a[3] - a[0], b[1] + a[4] - a[1], b[2] + a[5] - a[2]);
-      if (trial % 17 === 0) a.splice(3, 3, a[0], a[1], a[2]);
+        second.splice(
+          3,
+          3,
+          second[0] + first[3] - first[0],
+          second[1] + first[4] - first[1],
+          second[2] + first[5] - first[2],
+        );
+      if (trial % 17 === 0) first.splice(3, 3, first[0], first[1], first[2]);
       Narrowphase.closestPointsSegmentSegment(
-        p,
-        q,
-        a.slice(0, 3),
-        a.slice(3, 6),
-        b.slice(0, 3),
-        b.slice(3, 6),
+        position,
+        quaternion,
+        first.slice(0, 3),
+        first.slice(3, 6),
+        second.slice(0, 3),
+        second.slice(3, 6),
       );
-      assert.isBelow(distance(p, q), sampledDistance(a, b) + 1e-9);
-      assert.isBelow(Narrowphase.capsuleDistance([...a.slice(0, 6), 0], p), 1e-9);
-      assert.isBelow(Narrowphase.capsuleDistance([...b.slice(0, 6), 0], q), 1e-9);
+      assert.isBelow(distance(position, quaternion), sampledDistance(first, second) + 1e-9);
+      assert.isBelow(Narrowphase.capsuleDistance([...first.slice(0, 6), 0], position), 1e-9);
+      assert.isBelow(Narrowphase.capsuleDistance([...second.slice(0, 6), 0], quaternion), 1e-9);
     }
   });
 
@@ -105,17 +118,17 @@ describe("contacts", () => {
     const next = lcg(2);
     let hits = 0;
     for (let trial = 0; trial < 300; trial++) {
-      const a = [...point(next), ...point(next), 0.1 + next() * 0.3];
-      const b = [...point(next), ...point(next), 0.1 + next() * 0.3];
-      const overlap = a[6] + b[6] - coreDistance(a, b);
-      const hit = Narrowphase.capsuleCapsule(contact, a, b);
+      const first = [...point(next), ...point(next), 0.1 + next() * 0.3];
+      const second = [...point(next), ...point(next), 0.1 + next() * 0.3];
+      const overlap = first[6] + second[6] - coreDistance(first, second);
+      const hit = Narrowphase.capsuleCapsule(contact, first, second);
       assert.strictEqual(hit, overlap > 0);
       if (!hit) continue;
       hits++;
       assert.isBelow(Math.abs(contact[3] - overlap), 1e-9);
       assert.isBelow(Math.abs(Math.hypot(contact[0], contact[1], contact[2]) - 1), 1e-12);
-      const out = moved(a, contact, contact[3] + 1e-6, 2);
-      assert.isAbove(coreDistance(out, b), a[6] + b[6] - 1e-9);
+      const out = moved(first, contact, contact[3] + 1e-6, 2);
+      assert.isAbove(coreDistance(out, second), first[6] + second[6] - 1e-9);
     }
     assert.isAbove(hits, 50);
   });
@@ -124,21 +137,30 @@ describe("contacts", () => {
     const next = lcg(3);
     const viaCapsule = Narrowphase.makeContact();
     for (let trial = 0; trial < 200; trial++) {
-      const s = [...point(next), 0.2 + next() * 0.5];
-      const t = [...point(next), 0.2 + next() * 0.5];
-      const c = [...point(next), ...point(next), 0.1 + next() * 0.3];
-      const asCapsule = (x: ReadonlyArray<number>) => [x[0], x[1], x[2], x[0], x[1], x[2], x[3]];
+      const scale = [...point(next), 0.2 + next() * 0.5];
+      const time = [...point(next), 0.2 + next() * 0.5];
+      const code = [...point(next), ...point(next), 0.1 + next() * 0.3];
+      const asCapsule = (xCoord: ReadonlyArray<number>) => [
+        xCoord[0],
+        xCoord[1],
+        xCoord[2],
+        xCoord[0],
+        xCoord[1],
+        xCoord[2],
+        xCoord[3],
+      ];
       assert.strictEqual(
-        Narrowphase.sphereSphere(contact, s, t),
-        Narrowphase.capsuleCapsule(viaCapsule, asCapsule(s), asCapsule(t)),
+        Narrowphase.sphereSphere(contact, scale, time),
+        Narrowphase.capsuleCapsule(viaCapsule, asCapsule(scale), asCapsule(time)),
       );
       assert.strictEqual(
-        Narrowphase.sphereCapsule(contact, s, c),
-        Narrowphase.capsuleCapsule(viaCapsule, asCapsule(s), c),
+        Narrowphase.sphereCapsule(contact, scale, code),
+        Narrowphase.capsuleCapsule(viaCapsule, asCapsule(scale), code),
       );
-      if (Narrowphase.sphereCapsule(contact, s, c)) {
-        Narrowphase.capsuleCapsule(viaCapsule, asCapsule(s), c);
-        for (let k = 0; k < 7; k++) assert.isBelow(Math.abs(contact[k] - viaCapsule[k]), 1e-9);
+      if (Narrowphase.sphereCapsule(contact, scale, code)) {
+        Narrowphase.capsuleCapsule(viaCapsule, asCapsule(scale), code);
+        for (let position = 0; position < 7; position++)
+          assert.isBelow(Math.abs(contact[position] - viaCapsule[position]), 1e-9);
       }
     }
   });
@@ -168,25 +190,26 @@ describe("contacts", () => {
     const box = [-0.5, -0.3, -0.4, 0.5, 0.3, 0.4];
     let inside = 0;
     for (let trial = 0; trial < 300; trial++) {
-      const s = [...point(next, 2.4), 0.05 + next() * 0.3];
-      const sdf = Narrowphase.boxSignedDistance(box, s) - s[3];
-      const hit = Narrowphase.sphereBox(contact, s, box);
+      const scale = [...point(next, 2.4), 0.05 + next() * 0.3];
+      const sdf = Narrowphase.boxSignedDistance(box, scale) - scale[3];
+      const hit = Narrowphase.sphereBox(contact, scale, box);
       assert.strictEqual(hit, sdf <= 0);
       if (hit) {
-        if (Narrowphase.boxSignedDistance(box, s) < 0) inside++;
+        if (Narrowphase.boxSignedDistance(box, scale) < 0) inside++;
         assert.isBelow(Math.abs(contact[3] + sdf), 1e-9);
-        const out = moved(s, contact, contact[3], 1);
-        assert.isBelow(Math.abs(Narrowphase.boxSignedDistance(box, out) - s[3]), 1e-9);
+        const out = moved(scale, contact, contact[3], 1);
+        assert.isBelow(Math.abs(Narrowphase.boxSignedDistance(box, out) - scale[3]), 1e-9);
       }
-      const c = [...point(next, 2.4), ...point(next, 2.4), 0.05 + next() * 0.2];
+      const code = [...point(next, 2.4), ...point(next, 2.4), 0.05 + next() * 0.2];
       let least = Infinity;
-      for (const p of core(c, 400)) least = Math.min(least, Narrowphase.boxSignedDistance(box, p));
-      if (Narrowphase.capsuleBox(contact, c, box)) {
+      for (const value of core(code, 400))
+        least = Math.min(least, Narrowphase.boxSignedDistance(box, value));
+      if (Narrowphase.capsuleBox(contact, code, box)) {
         // Sampling overestimates the least distance, so the true depth is a little deeper.
-        assert.isAbove(contact[3], c[6] - least - 1e-12);
+        assert.isAbove(contact[3], code[6] - least - 1e-12);
         // The signed distance changes at most 1 per unit along the core, so by half a sample step.
-        assert.isBelow(contact[3], c[6] - least + distance(c, c.slice(3)) / 800 + 1e-9);
-      } else assert.isAbove(least, c[6] - 1e-6);
+        assert.isBelow(contact[3], code[6] - least + distance(code, code.slice(3)) / 800 + 1e-9);
+      } else assert.isAbove(least, code[6] - 1e-6);
     }
     assert.isAbove(inside, 5);
   });
@@ -239,9 +262,9 @@ describe("contacts", () => {
       2,
     );
     assert.deepStrictEqual([first[4], second[4]], [0, 1]);
-    for (const c of [first, second]) {
-      assert.deepStrictEqual(Array.from(c).slice(0, 3), [0, 1, 0]);
-      assert.isBelow(Math.abs(c[3] - 0.01), 1e-12);
+    for (const current of [first, second]) {
+      assert.deepStrictEqual(Array.from(current).slice(0, 3), [0, 1, 0]);
+      assert.isBelow(Math.abs(current[3] - 0.01), 1e-12);
     }
     // Crossed: one.
     assert.strictEqual(

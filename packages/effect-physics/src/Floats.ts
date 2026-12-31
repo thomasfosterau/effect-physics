@@ -25,8 +25,8 @@ export type Precision = "f32" | "f64";
 export const alloc = (length: number, precision: Precision = "f64"): Float32Array | Float64Array =>
   precision === "f32" ? new Float32Array(length) : new Float64Array(length);
 
-/** Whether the first `length` numbers of `a` and `b` are exactly equal. */
-export const equals = (a: ReadonlyFloats, b: ReadonlyFloats, length: number): boolean => {
-  for (let i = 0; i < length; i++) if (a[i] !== b[i]) return false;
+/** Whether the first `length` numbers of `first` and `second` are exactly equal. */
+export const equals = (first: ReadonlyFloats, second: ReadonlyFloats, length: number): boolean => {
+  for (let index = 0; index < length; index++) if (first[index] !== second[index]) return false;
   return true;
 };

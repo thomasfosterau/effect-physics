@@ -26,10 +26,10 @@ const snapshot = (world: Xpbd.World) => {
 };
 
 const swinging = chain();
-for (let i = 0; i < 30; i++) Xpbd.step(swinging, 1 / 60);
+for (let index = 0; index < 30; index++) Xpbd.step(swinging, 1 / 60);
 const resetChain = snapshot(swinging);
 const heaped = heap();
-for (let i = 0; i < 60; i++) Xpbd.step(heaped, 1 / 60);
+for (let index = 0; index < 60; index++) Xpbd.step(heaped, 1 / 60);
 const resetHeap = snapshot(heaped);
 let sink = 0;
 

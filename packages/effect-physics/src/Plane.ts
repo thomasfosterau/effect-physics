@@ -53,8 +53,8 @@ export const toRecord = (plane: ReadonlyFloats): Record => ({
   constant: plane[3],
 });
 
-export const fromRecord = (out: Plane, r: Record): Plane =>
-  setComponents(out, r.normal.x, r.normal.y, r.normal.z, r.constant);
+export const fromRecord = (out: Plane, result: Record): Plane =>
+  setComponents(out, result.normal.x, result.normal.y, result.normal.z, result.constant);
 
 /** The plane through `point` with the unit `normal`. */
 export const setFromNormalAndCoplanarPoint = (
@@ -63,22 +63,22 @@ export const setFromNormalAndCoplanarPoint = (
   point: ReadonlyFloats,
 ): Plane => set(out, normal, -Vector3.dot(point, normal));
 
-/** The plane through three points, its normal by the right-hand rule from `a` to `b` to `c`. */
+/** The plane through three points, its normal by the right-hand rule from `first` to `second` to `third`. */
 export const setFromCoplanarPoints = (
   out: Plane,
-  a: ReadonlyFloats,
-  b: ReadonlyFloats,
-  c: ReadonlyFloats,
+  first: ReadonlyFloats,
+  second: ReadonlyFloats,
+  third: ReadonlyFloats,
 ): Plane => {
-  const ux = c[0] - b[0],
-    uy = c[1] - b[1],
-    uz = c[2] - b[2];
-  const vx = a[0] - b[0],
-    vy = a[1] - b[1],
-    vz = a[2] - b[2];
-  const ax = a[0],
-    ay = a[1],
-    az = a[2];
+  const ux = third[0] - second[0],
+    uy = third[1] - second[1],
+    uz = third[2] - second[2];
+  const vx = first[0] - second[0],
+    vy = first[1] - second[1],
+    vz = first[2] - second[2];
+  const ax = first[0],
+    ay = first[1],
+    az = first[2];
   setComponents(out, uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx, 0);
   Vector3.normalize(out, out);
   out[3] = -(out[0] * ax + out[1] * ay + out[2] * az);
@@ -87,25 +87,34 @@ export const setFromCoplanarPoints = (
 
 /** The same plane with a unit normal. */
 export const normalize = (out: Plane, plane: ReadonlyFloats): Plane => {
-  const k = 1 / Vector3.length(plane);
-  return setComponents(out, plane[0] * k, plane[1] * k, plane[2] * k, plane[3] * k);
+  const quotient = 1 / Vector3.length(plane);
+  return setComponents(
+    out,
+    plane[0] * quotient,
+    plane[1] * quotient,
+    plane[2] * quotient,
+    plane[3] * quotient,
+  );
 };
 
 /** The same plane facing the other way. */
 export const negate = (out: Plane, plane: ReadonlyFloats): Plane =>
   setComponents(out, -plane[0], -plane[1], -plane[2], -plane[3]);
 
-/** The signed distance from `p`: positive on the side the normal points to. */
-export const distanceToPoint = (plane: ReadonlyFloats, p: ReadonlyFloats): number =>
-  Vector3.dot(plane, p) + plane[3];
+/** The signed distance from `position`: positive on the side the normal points to. */
+export const distanceToPoint = (plane: ReadonlyFloats, position: ReadonlyFloats): number =>
+  Vector3.dot(plane, position) + plane[3];
 
 /** The signed distance to a sphere's surface (`[cx, cy, cz, r]`): negative when they overlap. */
 export const distanceToSphere = (plane: ReadonlyFloats, sphere: ReadonlyFloats): number =>
   distanceToPoint(plane, sphere) - sphere[3];
 
-/** `p` moved along the normal onto the plane. */
-export const projectPoint = (out: Floats, plane: ReadonlyFloats, p: ReadonlyFloats): Floats =>
-  Vector3.addScaledVector(out, p, plane, -distanceToPoint(plane, p));
+/** `position` moved along the normal onto the plane. */
+export const projectPoint = (
+  out: Floats,
+  plane: ReadonlyFloats,
+  position: ReadonlyFloats,
+): Floats => Vector3.addScaledVector(out, position, plane, -distanceToPoint(plane, position));
 
 /** The point on the plane closest to the origin. */
 export const coplanarPoint = (out: Floats, plane: ReadonlyFloats): Floats =>
@@ -116,13 +125,14 @@ const _p = Vector3.make();
 const _normalMatrix = Matrix3.make();
 
 /** The plane through an affine 4×4 matrix. */
-export const applyMatrix4 = (out: Plane, plane: ReadonlyFloats, m: ReadonlyFloats): Plane => {
-  Vector3.applyNormalMatrix(_n, plane, Matrix3.getNormalMatrix(_normalMatrix, m));
-  Vector3.applyMatrix4(_p, coplanarPoint(_p, plane), m);
+export const applyMatrix4 = (out: Plane, plane: ReadonlyFloats, matrix: ReadonlyFloats): Plane => {
+  Vector3.applyNormalMatrix(_n, plane, Matrix3.getNormalMatrix(_normalMatrix, matrix));
+  Vector3.applyMatrix4(_p, coplanarPoint(_p, plane), matrix);
   return setFromNormalAndCoplanarPoint(out, _n, _p);
 };
 
 export const translate = (out: Plane, plane: ReadonlyFloats, offset: ReadonlyFloats): Plane =>
   set(out, plane, plane[3] - Vector3.dot(offset, plane));
 
-export const equals = (a: ReadonlyFloats, b: ReadonlyFloats): boolean => equalsN(a, b, 4);
+export const equals = (left: ReadonlyFloats, right: ReadonlyFloats): boolean =>
+  equalsN(left, right, 4);

@@ -70,8 +70,16 @@ export const toRecord = (box: ReadonlyFloats): Record => ({
   max: { x: box[3], y: box[4], z: box[5] },
 });
 
-export const fromRecord = (out: Box3, r: Record): Box3 =>
-  setComponents(out, r.min.x, r.min.y, r.min.z, r.max.x, r.max.y, r.max.z);
+export const fromRecord = (out: Box3, result: Record): Box3 =>
+  setComponents(
+    out,
+    result.min.x,
+    result.min.y,
+    result.min.z,
+    result.max.x,
+    result.max.y,
+    result.max.z,
+  );
 
 export const makeEmpty = (out: Box3): Box3 =>
   setComponents(out, Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity);
@@ -97,16 +105,16 @@ const boundsOf = (
     x1 = -Infinity,
     y1 = -Infinity,
     z1 = -Infinity;
-  for (let i = 0, j = 0; i < count; i++, j += stride) {
-    const x = xs[j],
-      y = ys[j + offset],
-      z = zs[j + 2 * offset];
-    if (x < x0) x0 = x;
-    if (y < y0) y0 = y;
-    if (z < z0) z0 = z;
-    if (x > x1) x1 = x;
-    if (y > y1) y1 = y;
-    if (z > z1) z1 = z;
+  for (let index = 0, innerIndex = 0; index < count; index++, innerIndex += stride) {
+    const xCoord = xs[innerIndex],
+      yCoord = ys[innerIndex + offset],
+      zCoord = zs[innerIndex + 2 * offset];
+    if (xCoord < x0) x0 = xCoord;
+    if (yCoord < y0) y0 = yCoord;
+    if (zCoord < z0) z0 = zCoord;
+    if (xCoord > x1) x1 = xCoord;
+    if (yCoord > y1) y1 = yCoord;
+    if (zCoord > z1) z1 = zCoord;
   }
   return setComponents(out, x0, y0, z0, x1, y1, z1);
 };
@@ -125,7 +133,7 @@ export const setFromColumns = (
 /** The bounds of a list of points. */
 export const setFromPoints = (out: Box3, points: Iterable<ReadonlyFloats>): Box3 => {
   makeEmpty(out);
-  for (const p of points) expandByPoint(out, out, p);
+  for (const point of points) expandByPoint(out, out, point);
   return out;
 };
 
@@ -155,40 +163,48 @@ export const getSize = (out: Floats, box: ReadonlyFloats): Floats =>
     ? Vector3.set(out, 0, 0, 0)
     : Vector3.set(out, box[3] - box[0], box[4] - box[1], box[5] - box[2]);
 
-export const expandByPoint = (out: Box3, box: ReadonlyFloats, p: ReadonlyFloats): Box3 =>
+export const expandByPoint = (out: Box3, box: ReadonlyFloats, position: ReadonlyFloats): Box3 =>
   setComponents(
     out,
-    Math.min(box[0], p[0]),
-    Math.min(box[1], p[1]),
-    Math.min(box[2], p[2]),
-    Math.max(box[3], p[0]),
-    Math.max(box[4], p[1]),
-    Math.max(box[5], p[2]),
+    Math.min(box[0], position[0]),
+    Math.min(box[1], position[1]),
+    Math.min(box[2], position[2]),
+    Math.max(box[3], position[0]),
+    Math.max(box[4], position[1]),
+    Math.max(box[5], position[2]),
   );
 
-/** The box grown by `v` on each side, axis by axis. */
-export const expandByVector = (out: Box3, box: ReadonlyFloats, v: ReadonlyFloats): Box3 =>
+/** The box grown by `vector` on each side, axis by axis. */
+export const expandByVector = (out: Box3, box: ReadonlyFloats, vector: ReadonlyFloats): Box3 =>
   setComponents(
     out,
-    box[0] - v[0],
-    box[1] - v[1],
-    box[2] - v[2],
-    box[3] + v[0],
-    box[4] + v[1],
-    box[5] + v[2],
+    box[0] - vector[0],
+    box[1] - vector[1],
+    box[2] - vector[2],
+    box[3] + vector[0],
+    box[4] + vector[1],
+    box[5] + vector[2],
   );
 
-export const expandByScalar = (out: Box3, box: ReadonlyFloats, s: number): Box3 =>
-  setComponents(out, box[0] - s, box[1] - s, box[2] - s, box[3] + s, box[4] + s, box[5] + s);
+export const expandByScalar = (out: Box3, box: ReadonlyFloats, scale: number): Box3 =>
+  setComponents(
+    out,
+    box[0] - scale,
+    box[1] - scale,
+    box[2] - scale,
+    box[3] + scale,
+    box[4] + scale,
+    box[5] + scale,
+  );
 
-/** Whether `p` is inside or on the boundary. */
-export const containsPoint = (box: ReadonlyFloats, p: ReadonlyFloats): boolean =>
-  p[0] >= box[0] &&
-  p[0] <= box[3] &&
-  p[1] >= box[1] &&
-  p[1] <= box[4] &&
-  p[2] >= box[2] &&
-  p[2] <= box[5];
+/** Whether `position` is inside or on the boundary. */
+export const containsPoint = (box: ReadonlyFloats, position: ReadonlyFloats): boolean =>
+  position[0] >= box[0] &&
+  position[0] <= box[3] &&
+  position[1] >= box[1] &&
+  position[1] <= box[4] &&
+  position[2] >= box[2] &&
+  position[2] <= box[5];
 
 /** Whether `inner` lies wholly inside `box`. */
 export const containsBox = (box: ReadonlyFloats, inner: ReadonlyFloats): boolean =>
@@ -200,29 +216,36 @@ export const containsBox = (box: ReadonlyFloats, inner: ReadonlyFloats): boolean
   inner[5] <= box[5];
 
 /** Whether the boxes overlap or touch. */
-export const intersectsBox = (a: ReadonlyFloats, b: ReadonlyFloats): boolean =>
-  !(b[3] < a[0] || b[0] > a[3] || b[4] < a[1] || b[1] > a[4] || b[5] < a[2] || b[2] > a[5]);
-
-/** The point in the box closest to `p`. */
-export const clampPoint = (out: Floats, box: ReadonlyFloats, p: ReadonlyFloats): Floats =>
-  Vector3.set(
-    out,
-    clamp(p[0], box[0], box[3]),
-    clamp(p[1], box[1], box[4]),
-    clamp(p[2], box[2], box[5]),
+export const intersectsBox = (left: ReadonlyFloats, right: ReadonlyFloats): boolean =>
+  !(
+    right[3] < left[0] ||
+    right[0] > left[3] ||
+    right[4] < left[1] ||
+    right[1] > left[4] ||
+    right[5] < left[2] ||
+    right[2] > left[5]
   );
 
-/** The squared distance from `p` to the box, zero inside. */
-export const distanceToPointSquared = (box: ReadonlyFloats, p: ReadonlyFloats): number => {
-  const dx = p[0] - clamp(p[0], box[0], box[3]);
-  const dy = p[1] - clamp(p[1], box[1], box[4]);
-  const dz = p[2] - clamp(p[2], box[2], box[5]);
+/** The point in the box closest to `position`. */
+export const clampPoint = (out: Floats, box: ReadonlyFloats, position: ReadonlyFloats): Floats =>
+  Vector3.set(
+    out,
+    clamp(position[0], box[0], box[3]),
+    clamp(position[1], box[1], box[4]),
+    clamp(position[2], box[2], box[5]),
+  );
+
+/** The squared distance from `position` to the box, zero inside. */
+export const distanceToPointSquared = (box: ReadonlyFloats, position: ReadonlyFloats): number => {
+  const dx = position[0] - clamp(position[0], box[0], box[3]);
+  const dy = position[1] - clamp(position[1], box[1], box[4]);
+  const dz = position[2] - clamp(position[2], box[2], box[5]);
   return dx * dx + dy * dy + dz * dz;
 };
 
-/** The distance from `p` to the box, zero inside. */
-export const distanceToPoint = (box: ReadonlyFloats, p: ReadonlyFloats): number =>
-  Math.sqrt(distanceToPointSquared(box, p));
+/** The distance from `position` to the box, zero inside. */
+export const distanceToPoint = (box: ReadonlyFloats, position: ReadonlyFloats): number =>
+  Math.sqrt(distanceToPointSquared(box, position));
 
 /** Whether the box and a sphere (`[cx, cy, cz, r]`) overlap. */
 export const intersectsSphere = (box: ReadonlyFloats, sphere: ReadonlyFloats): boolean =>
@@ -279,29 +302,29 @@ export const getBoundingSphere = (out: Floats, box: ReadonlyFloats): Floats => {
 };
 
 /** The overlap of two boxes, empty when they don't meet. */
-export const intersect = (out: Box3, a: ReadonlyFloats, b: ReadonlyFloats): Box3 => {
+export const intersect = (out: Box3, first: ReadonlyFloats, second: ReadonlyFloats): Box3 => {
   setComponents(
     out,
-    Math.max(a[0], b[0]),
-    Math.max(a[1], b[1]),
-    Math.max(a[2], b[2]),
-    Math.min(a[3], b[3]),
-    Math.min(a[4], b[4]),
-    Math.min(a[5], b[5]),
+    Math.max(first[0], second[0]),
+    Math.max(first[1], second[1]),
+    Math.max(first[2], second[2]),
+    Math.min(first[3], second[3]),
+    Math.min(first[4], second[4]),
+    Math.min(first[5], second[5]),
   );
   return isEmpty(out) ? makeEmpty(out) : out;
 };
 
 /** The smallest box holding both. */
-export const union = (out: Box3, a: ReadonlyFloats, b: ReadonlyFloats): Box3 =>
+export const union = (out: Box3, first: ReadonlyFloats, second: ReadonlyFloats): Box3 =>
   setComponents(
     out,
-    Math.min(a[0], b[0]),
-    Math.min(a[1], b[1]),
-    Math.min(a[2], b[2]),
-    Math.max(a[3], b[3]),
-    Math.max(a[4], b[4]),
-    Math.max(a[5], b[5]),
+    Math.min(first[0], second[0]),
+    Math.min(first[1], second[1]),
+    Math.min(first[2], second[2]),
+    Math.max(first[3], second[3]),
+    Math.max(first[4], second[4]),
+    Math.max(first[5], second[5]),
   );
 
 export const translate = (out: Box3, box: ReadonlyFloats, offset: ReadonlyFloats): Box3 =>
@@ -316,24 +339,25 @@ export const translate = (out: Box3, box: ReadonlyFloats, offset: ReadonlyFloats
   );
 
 /** The bounds of the box's eight corners through an affine 4×4 matrix. */
-export const applyMatrix4 = (out: Box3, box: ReadonlyFloats, m: ReadonlyFloats): Box3 => {
+export const applyMatrix4 = (out: Box3, box: ReadonlyFloats, matrix: ReadonlyFloats): Box3 => {
   if (isEmpty(box)) return makeEmpty(out);
   // Arvo's method: each output bound is the translation plus, per matrix
   // entry, the smaller (or larger) of that entry times the input min and max.
-  const lo = [m[12], m[13], m[14]];
-  const hi = [m[12], m[13], m[14]];
+  const lo = [matrix[12], matrix[13], matrix[14]];
+  const hi = [matrix[12], matrix[13], matrix[14]];
   for (let col = 0; col < 3; col++) {
     const a0 = box[col],
       a1 = box[col + 3];
     for (let row = 0; row < 3; row++) {
-      const e = m[col * 4 + row];
-      const p = e * a0,
-        q = e * a1;
-      lo[row] += Math.min(p, q);
-      hi[row] += Math.max(p, q);
+      const exponent = matrix[col * 4 + row];
+      const firstProduct = exponent * a0,
+        secondProduct = exponent * a1;
+      lo[row] += Math.min(firstProduct, secondProduct);
+      hi[row] += Math.max(firstProduct, secondProduct);
     }
   }
   return setComponents(out, lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]);
 };
 
-export const equals = (a: ReadonlyFloats, b: ReadonlyFloats): boolean => equalsN(a, b, 6);
+export const equals = (left: ReadonlyFloats, right: ReadonlyFloats): boolean =>
+  equalsN(left, right, 6);

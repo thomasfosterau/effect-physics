@@ -5,11 +5,11 @@ import * as Noise from "../src/Noise.ts";
 
 // A small deterministic stream of doubles for the tests.
 const lcg = (seed: number) => {
-  let s = seed >>> 0;
+  let shifted = seed >>> 0;
   return {
     nextDouble: () => {
-      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-      return s / 4294967296;
+      shifted = (Math.imul(shifted, 1664525) + 1013904223) >>> 0;
+      return shifted / 4294967296;
     },
   };
 };
@@ -37,45 +37,60 @@ const samplers3: ReadonlyArray<[string, Noise.Sampler3, number, number]> = [
 describe("parity with three.js", () => {
   it("perlin3 with the reference table is ImprovedNoise", () => {
     const three = new ImprovedNoise();
-    for (const [x, y, z] of points(2000, 1)) {
-      assert.strictEqual(Noise.perlin3(Noise.improved, x, y, z), three.noise(x, y, z));
-      assert.strictEqual(Noise.perlin2(Noise.improved, x, y), three.noise(x, y, 0));
+    for (const [xCoord, yCoord, zCoord] of points(2000, 1)) {
+      assert.strictEqual(
+        Noise.perlin3(Noise.improved, xCoord, yCoord, zCoord),
+        three.noise(xCoord, yCoord, zCoord),
+      );
+      assert.strictEqual(
+        Noise.perlin2(Noise.improved, xCoord, yCoord),
+        three.noise(xCoord, yCoord, 0),
+      );
     }
     // perlin3 down to the sign of zero, on and between lattice points and planes.
-    for (let i = -8; i <= 8; i++)
-      for (let j = -8; j <= 8; j++)
-        for (const z of [-1, -0.5, 0, 0.25, 3])
+    for (let index = -8; index <= 8; index++)
+      for (let innerIndex = -8; innerIndex <= 8; innerIndex++)
+        for (const zCoord of [-1, -0.5, 0, 0.25, 3])
           assert.isTrue(
-            Object.is(Noise.perlin3(Noise.improved, i / 2, j / 2, z), three.noise(i / 2, j / 2, z)),
+            Object.is(
+              Noise.perlin3(Noise.improved, index / 2, innerIndex / 2, zCoord),
+              three.noise(index / 2, innerIndex / 2, zCoord),
+            ),
           );
   });
 
   it("simplex2 and simplex3 over the same table are SimplexNoise", () => {
     const source = lcg(7);
     const table = Array.from({ length: 256 }, () => Math.floor(source.nextDouble() * 256));
-    let i = 0;
-    const three = new SimplexNoise({ random: () => table[i++] / 256 + 1e-9 });
+    let index = 0;
+    const three = new SimplexNoise({ random: () => table[index++] / 256 + 1e-9 });
     const noise = Noise.fromTable(table);
-    for (const [x, y, z] of points(2000, 2)) {
-      assert.isTrue(Math.abs(Noise.simplex2(noise, x, y) - three.noise(x, y)) < 1e-12);
-      assert.isTrue(Math.abs(Noise.simplex3(noise, x, y, z) - three.noise3d(x, y, z)) < 1e-12);
+    for (const [xCoord, yCoord, zCoord] of points(2000, 2)) {
+      assert.isTrue(
+        Math.abs(Noise.simplex2(noise, xCoord, yCoord) - three.noise(xCoord, yCoord)) < 1e-12,
+      );
+      assert.isTrue(
+        Math.abs(
+          Noise.simplex3(noise, xCoord, yCoord, zCoord) - three.noise3d(xCoord, yCoord, zCoord),
+        ) < 1e-12,
+      );
     }
   });
 });
 
 describe("range and reproducibility", () => {
-  const a = Noise.fromSeed(42);
-  const b = Noise.fromSeed(42);
-  const c = Noise.fromSeed(43);
+  const firstSeed = Noise.fromSeed(42);
+  const secondSeed = Noise.fromSeed(42);
+  const thirdSeed = Noise.fromSeed(43);
 
   for (const [name, sample, lo, hi] of samplers2)
     it(`${name} is in [${lo}, ${hi}] and the same for the same seed`, () => {
       let differs = false;
-      for (const [x, y] of points(5000, 3)) {
-        const v = sample(a, x, y);
-        assert.isTrue(v >= lo && v <= hi, `${v}`);
-        assert.strictEqual(v, sample(b, x, y));
-        if (v !== sample(c, x, y)) differs = true;
+      for (const [xCoord, yCoord] of points(5000, 3)) {
+        const sampleValue = sample(firstSeed, xCoord, yCoord);
+        assert.isTrue(sampleValue >= lo && sampleValue <= hi, `${sampleValue}`);
+        assert.strictEqual(sampleValue, sample(secondSeed, xCoord, yCoord));
+        if (sampleValue !== sample(thirdSeed, xCoord, yCoord)) differs = true;
       }
       assert.isTrue(differs);
     });
@@ -83,11 +98,11 @@ describe("range and reproducibility", () => {
   for (const [name, sample, lo, hi] of samplers3)
     it(`${name} is in [${lo}, ${hi}] and the same for the same seed`, () => {
       let differs = false;
-      for (const [x, y, z] of points(5000, 4)) {
-        const v = sample(a, x, y, z);
-        assert.isTrue(v >= lo && v <= hi, `${v}`);
-        assert.strictEqual(v, sample(b, x, y, z));
-        if (v !== sample(c, x, y, z)) differs = true;
+      for (const [xCoord, yCoord, zCoord] of points(5000, 4)) {
+        const sampleValue = sample(firstSeed, xCoord, yCoord, zCoord);
+        assert.isTrue(sampleValue >= lo && sampleValue <= hi, `${sampleValue}`);
+        assert.strictEqual(sampleValue, sample(secondSeed, xCoord, yCoord, zCoord));
+        if (sampleValue !== sample(thirdSeed, xCoord, yCoord, zCoord)) differs = true;
       }
       assert.isTrue(differs);
     });
@@ -97,44 +112,54 @@ describe("range and reproducibility", () => {
     const n2 = Noise.fromSource(lcg(5));
     assert.deepStrictEqual(n1.perm, n2.perm);
     assert.deepStrictEqual(
-      Array.from(n1.perm.subarray(0, 256)).toSorted((x, y) => x - y),
-      Array.from({ length: 256 }, (_, i) => i),
+      Array.from(n1.perm.subarray(0, 256)).toSorted((left, index) => left - index),
+      Array.from({ length: 256 }, (_, index) => index),
     );
     assert.deepStrictEqual(n1.perm.subarray(0, 256), n1.perm.subarray(256));
   });
 
   it("gradient noise is zero at lattice points", () => {
-    for (let x = -3; x <= 3; x++)
-      for (let y = -3; y <= 3; y++) {
-        assert.strictEqual(Noise.perlin2(a, x, y), 0);
-        assert.strictEqual(Noise.perlin3(a, x, y, 2), 0);
+    for (let xCoord = -3; xCoord <= 3; xCoord++)
+      for (let yCoord = -3; yCoord <= 3; yCoord++) {
+        assert.strictEqual(Noise.perlin2(firstSeed, xCoord, yCoord), 0);
+        assert.strictEqual(Noise.perlin3(firstSeed, xCoord, yCoord, 2), 0);
       }
   });
 });
 
 describe("continuity", () => {
   // A small step in the input moves the output by at most a Lipschitz bound.
-  const h = 1e-5;
+  const step = 1e-5;
   for (const [name, sample] of samplers2)
     it(`${name} changes little over a small step`, () => {
       const noise = Noise.fromSeed(9);
-      for (const [x, y] of points(3000, 5)) {
-        assert.isTrue(Math.abs(sample(noise, x + h, y) - sample(noise, x, y)) < 1e-3);
-        assert.isTrue(Math.abs(sample(noise, x, y + h) - sample(noise, x, y)) < 1e-3);
+      for (const [xCoord, yCoord] of points(3000, 5)) {
+        assert.isTrue(
+          Math.abs(sample(noise, xCoord + step, yCoord) - sample(noise, xCoord, yCoord)) < 1e-3,
+        );
+        assert.isTrue(
+          Math.abs(sample(noise, xCoord, yCoord + step) - sample(noise, xCoord, yCoord)) < 1e-3,
+        );
       }
     });
 
   for (const [name, sample] of samplers3)
     it(`${name} changes little over a small step, across cell boundaries too`, () => {
       const noise = Noise.fromSeed(9);
-      for (let i = -20; i <= 20; i++) {
-        const x = i;
+      for (let index = -20; index <= 20; index++) {
+        const xCoord = index;
         assert.isTrue(
-          Math.abs(sample(noise, x - h, 0.3, 0.7) - sample(noise, x + h, 0.3, 0.7)) < 1e-3,
+          Math.abs(
+            sample(noise, xCoord - step, 0.3, 0.7) - sample(noise, xCoord + step, 0.3, 0.7),
+          ) < 1e-3,
         );
       }
-      for (const [x, y, z] of points(3000, 6))
-        assert.isTrue(Math.abs(sample(noise, x, y, z + h) - sample(noise, x, y, z)) < 1e-3);
+      for (const [xCoord, yCoord, zCoord] of points(3000, 6))
+        assert.isTrue(
+          Math.abs(
+            sample(noise, xCoord, yCoord, zCoord + step) - sample(noise, xCoord, yCoord, zCoord),
+          ) < 1e-3,
+        );
     });
 });
 
@@ -153,11 +178,14 @@ describe("fractal", () => {
 
   it("keeps the sampler's range", () => {
     const noise = Noise.fromSeed(2);
-    for (const [x, y, z] of points(2000, 7)) {
-      const v = Noise.fractal2(noise, Noise.value2, x, y, { octaves: 6 });
-      assert.isTrue(v >= 0 && v <= 1);
-      const w = Noise.fractal3(noise, Noise.simplex3, x, y, z, { octaves: 5, gain: 0.6 });
-      assert.isTrue(w >= -1 && w <= 1);
+    for (const [xCoord, yCoord, zCoord] of points(2000, 7)) {
+      const fractal2Value = Noise.fractal2(noise, Noise.value2, xCoord, yCoord, { octaves: 6 });
+      assert.isTrue(fractal2Value >= 0 && fractal2Value <= 1);
+      const fractal3Value = Noise.fractal3(noise, Noise.simplex3, xCoord, yCoord, zCoord, {
+        octaves: 5,
+        gain: 0.6,
+      });
+      assert.isTrue(fractal3Value >= -1 && fractal3Value <= 1);
     }
   });
 });

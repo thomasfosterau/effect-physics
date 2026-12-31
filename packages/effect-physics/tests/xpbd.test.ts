@@ -6,9 +6,9 @@ import * as Reference from "./reference/ragdoll.ts";
 
 const LIMP = { omega: 0, zeta: 0 };
 const IDENTITY = [0, 0, 0, 1];
-const axisAngle = (x: number, y: number, z: number, angle: number) => {
-  const s = Math.sin(angle / 2);
-  return [x * s, y * s, z * s, Math.cos(angle / 2)];
+const axisAngle = (xCoord: number, yCoord: number, zCoord: number, angle: number) => {
+  const sine = Math.sin(angle / 2);
+  return [xCoord * sine, yCoord * sine, zCoord * sine, Math.cos(angle / 2)];
 };
 
 interface JointSpec {
@@ -60,39 +60,56 @@ const twoRods = (spec: JointSpec = {}, support = { omega: 60, zeta: 1 }) => {
     muscle: { ...support },
   });
 
-  const v = (a: ReadonlyArray<number>) => ({ x: a[0], y: a[1], z: a[2] });
-  const q = (a: ReadonlyArray<number>) => ({ x: a[0], y: a[1], z: a[2], w: a[3] });
+  const firstCallback = (amount: ReadonlyArray<number>) => ({
+    x: amount[0],
+    y: amount[1],
+    z: amount[2],
+  });
+  const secondCallback = (amount: ReadonlyArray<number>) => ({
+    x: amount[0],
+    y: amount[1],
+    z: amount[2],
+    w: amount[3],
+  });
   const referenceJoint: Types.Mutable<Reference.Joint> = {
     parent: 0,
     child: 1,
-    inParent: v([0, -0.2, 0]),
-    inChild: v([0, 0.2, 0]),
-    target: q(spec.target ?? IDENTITY),
+    inParent: firstCallback([0, -0.2, 0]),
+    inChild: firstCallback([0, 0.2, 0]),
+    target: secondCallback(spec.target ?? IDENTITY),
     muscle: { ...(spec.muscle ?? LIMP) },
   };
   if (spec.hinge)
-    referenceJoint.hinge = { axis: v(spec.hinge.axis), min: spec.hinge.min, max: spec.hinge.max };
+    referenceJoint.hinge = {
+      axis: firstCallback(spec.hinge.axis),
+      min: spec.hinge.min,
+      max: spec.hinge.max,
+    };
   if (spec.cone) referenceJoint.cone = spec.cone;
   const reference: Reference.Ragdoll = {
     bodies: [
       Reference.capsuleBody({
         mass: 4,
-        a: v([0, -0.2, 0]),
-        b: v([0, 0.2, 0]),
+        a: firstCallback([0, -0.2, 0]),
+        b: firstCallback([0, 0.2, 0]),
         radius: 0.05,
-        position: v([0, 1.2, 0]),
+        position: firstCallback([0, 1.2, 0]),
       }),
       Reference.capsuleBody({
         mass: 2,
-        a: v([0, -0.2, 0]),
-        b: v([0, 0.2, 0]),
+        a: firstCallback([0, -0.2, 0]),
+        b: firstCallback([0, 0.2, 0]),
         radius: 0.04,
-        position: v([0, 0.8, 0]),
+        position: firstCallback([0, 0.8, 0]),
       }),
     ],
     joints: [referenceJoint],
     root: 0,
-    support: { position: v([0, 1.2, 0]), orientation: q(IDENTITY), muscle: { ...support } },
+    support: {
+      position: firstCallback([0, 1.2, 0]),
+      orientation: secondCallback(IDENTITY),
+      muscle: { ...support },
+    },
     gravity: 9.81,
     friction: 0.8,
   };
@@ -100,7 +117,7 @@ const twoRods = (spec: JointSpec = {}, support = { omega: 60, zeta: 1 }) => {
 };
 
 const run = (world: Xpbd.World, seconds: number, each?: () => void) => {
-  for (let t = 0; t < seconds; t += 1 / 60) {
+  for (let time = 0; time < seconds; time += 1 / 60) {
     Xpbd.step(world, 1 / 60);
     each?.();
   }
@@ -108,9 +125,13 @@ const run = (world: Xpbd.World, seconds: number, each?: () => void) => {
 
 const gapOf = (world: Xpbd.World) => {
   const joint = world.joints[0];
-  const a = Xpbd.pointOn(new Float64Array(3), world, joint.parent, joint.inParent);
-  const b = Xpbd.pointOn(new Float64Array(3), world, joint.child, joint.inChild);
-  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const firstPointOnResult = Xpbd.pointOn(new Float64Array(3), world, joint.parent, joint.inParent);
+  const secondPointOnResult = Xpbd.pointOn(new Float64Array(3), world, joint.child, joint.inChild);
+  return Math.hypot(
+    firstPointOnResult[0] - secondPointOnResult[0],
+    firstPointOnResult[1] - secondPointOnResult[1],
+    firstPointOnResult[2] - secondPointOnResult[2],
+  );
 };
 
 const relativeRotation = (world: Xpbd.World) =>
@@ -122,13 +143,13 @@ const relativeRotation = (world: Xpbd.World) =>
 /** Copies the reference's state into the world, so each frame is compared from the same start. */
 const sync = (scene: ReturnType<typeof twoRods>) => {
   const { reference, world } = scene;
-  reference.bodies.forEach((body, b) => {
-    world.position.set([body.position.x, body.position.y, body.position.z], 3 * b);
-    const q = body.orientation;
-    world.orientation.set([q.x, q.y, q.z, q.w], 4 * b);
-    world.velocity.set([body.velocity.x, body.velocity.y, body.velocity.z], 3 * b);
-    const w = body.angularVelocity;
-    world.angularVelocity.set([w.x, w.y, w.z], 3 * b);
+  reference.bodies.forEach((body, index) => {
+    world.position.set([body.position.x, body.position.y, body.position.z], 3 * index);
+    const orientation = body.orientation;
+    world.orientation.set([orientation.x, orientation.y, orientation.z, orientation.w], 4 * index);
+    world.velocity.set([body.velocity.x, body.velocity.y, body.velocity.z], 3 * index);
+    const angularVelocity = body.angularVelocity;
+    world.angularVelocity.set([angularVelocity.x, angularVelocity.y, angularVelocity.z], 3 * index);
   });
 };
 
@@ -141,25 +162,25 @@ const sync = (scene: ReturnType<typeof twoRods>) => {
 const divergence = (scene: ReturnType<typeof twoRods>, seconds: number) => {
   const { reference, world } = scene;
   let worst = 0;
-  for (let t = 0; t < seconds; t += 1 / 60) {
+  for (let time = 0; time < seconds; time += 1 / 60) {
     sync(scene);
     Xpbd.step(world, 1 / 60);
     Reference.stepRagdoll(reference, 1 / 60);
-    reference.bodies.forEach((body, b) => {
+    reference.bodies.forEach((body, index) => {
       const pairs: ReadonlyArray<[number, number]> = [
-        [body.position.x, world.position[3 * b]],
-        [body.position.y, world.position[3 * b + 1]],
-        [body.position.z, world.position[3 * b + 2]],
-        [body.orientation.x, world.orientation[4 * b]],
-        [body.orientation.y, world.orientation[4 * b + 1]],
-        [body.orientation.z, world.orientation[4 * b + 2]],
-        [body.orientation.w, world.orientation[4 * b + 3]],
-        [body.velocity.x, world.velocity[3 * b]],
-        [body.velocity.y, world.velocity[3 * b + 1]],
-        [body.velocity.z, world.velocity[3 * b + 2]],
-        [body.angularVelocity.x, world.angularVelocity[3 * b]],
-        [body.angularVelocity.y, world.angularVelocity[3 * b + 1]],
-        [body.angularVelocity.z, world.angularVelocity[3 * b + 2]],
+        [body.position.x, world.position[3 * index]],
+        [body.position.y, world.position[3 * index + 1]],
+        [body.position.z, world.position[3 * index + 2]],
+        [body.orientation.x, world.orientation[4 * index]],
+        [body.orientation.y, world.orientation[4 * index + 1]],
+        [body.orientation.z, world.orientation[4 * index + 2]],
+        [body.orientation.w, world.orientation[4 * index + 3]],
+        [body.velocity.x, world.velocity[3 * index]],
+        [body.velocity.y, world.velocity[3 * index + 1]],
+        [body.velocity.z, world.velocity[3 * index + 2]],
+        [body.angularVelocity.x, world.angularVelocity[3 * index]],
+        [body.angularVelocity.y, world.angularVelocity[3 * index + 1]],
+        [body.angularVelocity.z, world.angularVelocity[3 * index + 2]],
       ];
       for (const [expected, actual] of pairs) worst = Math.max(worst, Math.abs(expected - actual));
     });
@@ -240,8 +261,13 @@ describe("joints", () => {
     Xpbd.strike(world, 1, [0, 0.6, 0], [1, 0, 4]);
     let worst = 0;
     run(world, 1.5, () => {
-      const r = relativeRotation(world);
-      worst = Math.max(worst, r[0], Math.abs(r[1]), Math.abs(r[2]));
+      const relativeRotationResult = relativeRotation(world);
+      worst = Math.max(
+        worst,
+        relativeRotationResult[0],
+        Math.abs(relativeRotationResult[1]),
+        Math.abs(relativeRotationResult[2]),
+      );
     });
     assert.isBelow(worst, 0.05);
   });
@@ -252,10 +278,13 @@ describe("joints", () => {
     let low = Infinity;
     run(world, 3, () => (low = Math.min(low, Xpbd.lowestClearance(world))));
     assert.isAbove(low, -0.01);
-    for (let b = 0; b < 2; b++) {
-      assert.isBelow(world.position[3 * b + 1], 0.12);
-      const v = world.velocity;
-      assert.isBelow(Math.hypot(v[3 * b], v[3 * b + 1], v[3 * b + 2]), 0.05);
+    for (let bound = 0; bound < 2; bound++) {
+      assert.isBelow(world.position[3 * bound + 1], 0.12);
+      const velocity = world.velocity;
+      assert.isBelow(
+        Math.hypot(velocity[3 * bound], velocity[3 * bound + 1], velocity[3 * bound + 2]),
+        0.05,
+      );
     }
   });
 });
@@ -280,37 +309,47 @@ describe("long-running stability", () => {
         contactIterations: passes,
         rollingFriction: 0.05,
       });
-      const r = 0.05;
-      for (const x of [-0.25, 0.25])
+      const radius = 0.05;
+      for (const xCoord of [-0.25, 0.25])
         Xpbd.addCapsule(world, {
           mass: Infinity,
           a: [0, 0, -0.3],
           b: [0, 0, 0.3],
-          radius: r,
-          position: [x, r, 0],
+          radius,
+          position: [xCoord, radius, 0],
         });
       for (let row = 0; row < 4; row++)
-        for (let k = 0; k < 4 - row; k++)
+        for (let position = 0; position < 4 - row; position++)
           Xpbd.addCapsule(world, {
             mass: 1,
             a: [0, 0, -0.25],
             b: [0, 0, 0.25],
-            radius: r,
+            radius,
             position: [
-              -0.15 + row * r + k * 2 * r + offset * (((row + k) % 3) - 1),
-              r + row * r * Math.sqrt(3),
+              -0.15 + row * radius + position * 2 * radius + offset * (((row + position) % 3) - 1),
+              radius + row * radius * Math.sqrt(3),
               0,
             ],
           });
       const start = Float64Array.from(world.position.subarray(0, 3 * world.count));
-      const a = new Float64Array(7);
-      const b = new Float64Array(7);
+      const values = new Float64Array(7);
+      const items = new Float64Array(7);
       const first = new Float64Array(7);
       const second = new Float64Array(7);
-      const capsule = (i: number, out: Float64Array) => {
-        Xpbd.pointOn(out.subarray(0, 3), world, i, world.ends.subarray(6 * i, 6 * i + 3));
-        Xpbd.pointOn(out.subarray(3, 6), world, i, world.ends.subarray(6 * i + 3, 6 * i + 6));
-        out[6] = world.radius[i];
+      const capsule = (index: number, out: Float64Array) => {
+        Xpbd.pointOn(
+          out.subarray(0, 3),
+          world,
+          index,
+          world.ends.subarray(6 * index, 6 * index + 3),
+        );
+        Xpbd.pointOn(
+          out.subarray(3, 6),
+          world,
+          index,
+          world.ends.subarray(6 * index + 3, 6 * index + 6),
+        );
+        out[6] = world.radius[index];
       };
       let deepest = 0;
       let lowest = Infinity;
@@ -321,11 +360,11 @@ describe("long-running stability", () => {
         lowest = Math.min(lowest, Xpbd.lowestClearance(world));
         if (frame >= 60) energy = Math.max(energy, Xpbd.kineticEnergy(world));
         if (frame % 60 === 59)
-          for (let i = 0; i < world.count; i++)
-            for (let j = i + 1; j < world.count; j++) {
-              capsule(i, a);
-              capsule(j, b);
-              const count = Narrowphase.capsuleCapsuleManifold(first, second, a, b);
+          for (let index = 0; index < world.count; index++)
+            for (let innerIndex = index + 1; innerIndex < world.count; innerIndex++) {
+              capsule(index, values);
+              capsule(innerIndex, items);
+              const count = Narrowphase.capsuleCapsuleManifold(first, second, values, items);
               if (count > 0) deepest = Math.max(deepest, first[3]);
               if (count > 1) deepest = Math.max(deepest, second[3]);
             }
@@ -335,10 +374,22 @@ describe("long-running stability", () => {
       // Settled within a second, and never stirred up again.
       assert.isBelow(energy, 1e-4);
       // Nothing fell, rolled out of the pile or crept along its length.
-      for (let i = 0; i < world.count; i++) {
-        assert.isBelow(Math.abs(world.position[3 * i] - start[3 * i]), 0.01, `log ${i} x`);
-        assert.isBelow(Math.abs(world.position[3 * i + 1] - start[3 * i + 1]), 0.005, `log ${i} y`);
-        assert.isBelow(Math.abs(world.position[3 * i + 2] - start[3 * i + 2]), 1e-3, `log ${i} z`);
+      for (let index = 0; index < world.count; index++) {
+        assert.isBelow(
+          Math.abs(world.position[3 * index] - start[3 * index]),
+          0.01,
+          `log ${index} x`,
+        );
+        assert.isBelow(
+          Math.abs(world.position[3 * index + 1] - start[3 * index + 1]),
+          0.005,
+          `log ${index} y`,
+        );
+        assert.isBelow(
+          Math.abs(world.position[3 * index + 2] - start[3 * index + 2]),
+          1e-3,
+          `log ${index} z`,
+        );
       }
     },
     60_000,
@@ -350,10 +401,10 @@ describe("long-running stability", () => {
     "a log resting on a loose log stays put along its length (overhang %s m)",
     (overhang) => {
       const world = Xpbd.make({ collisions: true, friction: 0.8, contactIterations: 2 });
-      const r = 0.05;
-      const log = { mass: 1, a: [0, 0, -0.25], b: [0, 0, 0.25], radius: r } as const;
-      Xpbd.addCapsule(world, { ...log, position: [0, r, 0] });
-      Xpbd.addCapsule(world, { ...log, position: [0, 3 * r, overhang] });
+      const radius = 0.05;
+      const log = { mass: 1, a: [0, 0, -0.25], b: [0, 0, 0.25], radius } as const;
+      Xpbd.addCapsule(world, { ...log, position: [0, radius, 0] });
+      Xpbd.addCapsule(world, { ...log, position: [0, 3 * radius, overhang] });
       for (let frame = 0; frame < 60; frame++) Xpbd.step(world, 1 / 60);
       const settled = world.position[5];
       // Ten seconds.
@@ -373,16 +424,16 @@ describe("long-running stability", () => {
     "a log slid along %s on a slope stops where Coulomb's law says (%s passes)",
     (under, passes) => {
       const slope = 0.3;
-      const g = 9.81;
+      const gain = 9.81;
       const friction = 0.8;
-      const r = 0.05;
+      const radius = 0.05;
       const onLog = under === "a log";
       const world = Xpbd.make({
         friction,
         collisions: onLog,
         contactIterations: passes,
         // A slope down −z, as gravity tilted towards it over flat ground.
-        gravity: [0, -g * Math.cos(slope), -g * Math.sin(slope)],
+        gravity: [0, -gain * Math.cos(slope), -gain * Math.sin(slope)],
         ground: onLog ? false : [0, 1, 0, 0],
       });
       if (onLog)
@@ -390,35 +441,35 @@ describe("long-running stability", () => {
           mass: Infinity,
           a: [0, 0, -2],
           b: [0, 0, 2],
-          radius: r,
-          position: [0, r, 0],
+          radius,
+          position: [0, radius, 0],
         });
       const log = Xpbd.addCapsule(world, {
         mass: 1,
         a: [0, 0, -0.25],
         b: [0, 0, 0.25],
-        radius: r,
-        position: [0, onLog ? 3 * r : r, 0],
+        radius,
+        position: [0, onLog ? 3 * radius : radius, 0],
       });
       const speed = 2;
       world.velocity[3 * log + 2] = -speed;
       for (let frame = 0; frame < 180; frame++) Xpbd.step(world, 1 / 60);
-      const stop = (speed * speed) / (2 * g * (friction * Math.cos(slope) - Math.sin(slope)));
+      const stop = (speed * speed) / (2 * gain * (friction * Math.cos(slope) - Math.sin(slope)));
       assert.closeTo(-world.position[3 * log + 2], stop, 0.01 * stop);
       assert.isBelow(Math.abs(world.velocity[3 * log + 2]), 1e-6);
     },
   );
 
   it("a body started inside the ground is pushed out, not thrown", () => {
-    const r = 0.05;
+    const radius = 0.05;
     const highest = (velocitySolve: boolean) => {
       const world = Xpbd.make({ velocitySolve });
       Xpbd.addCapsule(world, {
         mass: 1,
         a: [0, 0, -0.25],
         b: [0, 0, 0.25],
-        radius: r,
-        position: [0, r - 0.02, 0],
+        radius,
+        position: [0, radius - 0.02, 0],
       });
       let top = 0;
       for (let frame = 0; frame < 60; frame++) {
@@ -429,7 +480,7 @@ describe("long-running stability", () => {
     };
     // The position solve alone turns the 2 cm push into 24 m/s.
     assert.isAbove(highest(false), 10);
-    assert.isBelow(highest(true), r + 0.15);
+    assert.isBelow(highest(true), radius + 0.15);
   });
 
   it("a limp pendulum chain neither gains energy nor comes apart", () => {
@@ -437,13 +488,13 @@ describe("long-running stability", () => {
     const anchor = Xpbd.addSphere(world, { mass: Infinity, radius: 0.01, position: [0, 0, 0] });
     let previous = anchor;
     const links = 5;
-    for (let k = 0; k < links; k++) {
+    for (let offset = 0; offset < links; offset++) {
       const link = Xpbd.addCapsule(world, {
         mass: 1,
         a: [-0.1, 0, 0],
         b: [0.1, 0, 0],
         radius: 0.02,
-        position: [0.1 + 0.2 * k, 0, 0],
+        position: [0.1 + 0.2 * offset, 0, 0],
       });
       world.joints.push({
         parent: previous,
@@ -459,15 +510,18 @@ describe("long-running stability", () => {
     const initial = total();
     let highest = -Infinity;
     let worstGap = 0;
-    const p = new Float64Array(3);
-    const c = new Float64Array(3);
+    const position = new Float64Array(3);
+    const current = new Float64Array(3);
     for (let frame = 0; frame < 1800; frame++) {
       Xpbd.step(world, 1 / 60);
       highest = Math.max(highest, total());
       for (const joint of world.joints) {
-        Xpbd.pointOn(p, world, joint.parent, joint.inParent);
-        Xpbd.pointOn(c, world, joint.child, joint.inChild);
-        worstGap = Math.max(worstGap, Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]));
+        Xpbd.pointOn(position, world, joint.parent, joint.inParent);
+        Xpbd.pointOn(current, world, joint.child, joint.inChild);
+        worstGap = Math.max(
+          worstGap,
+          Math.hypot(position[0] - current[0], position[1] - current[1], position[2] - current[2]),
+        );
       }
     }
     // XPBD loses a little energy; it must never gain any.
@@ -519,7 +573,7 @@ describe("restitution and impacts", () => {
     let hardest = 0;
     let bounced = false;
     let peak = 0;
-    for (let n = 0; n < 240; n++) {
+    for (let count = 0; count < 240; count++) {
       Xpbd.step(world, 1 / 60);
       hardest = Math.max(hardest, world.impact[ball]);
       const vy = world.velocity[3 * ball + 1];
@@ -531,9 +585,9 @@ describe("restitution and impacts", () => {
   };
 
   it("bounces back to about e² of the drop height", () => {
-    for (const e of [0.3, 0.6, 0.9]) {
-      const { peak } = bounce(e);
-      assert.closeTo(peak, e * e, 0.04);
+    for (const exponent of [0.3, 0.6, 0.9]) {
+      const { peak } = bounce(exponent);
+      assert.closeTo(peak, exponent * exponent, 0.04);
     }
   });
 
@@ -548,7 +602,7 @@ describe("restitution and impacts", () => {
       position: [0, 0.1, 0],
       restitution: 0.8,
     });
-    for (let n = 0; n < 60; n++) Xpbd.step(world, 1 / 60);
+    for (let count = 0; count < 60; count++) Xpbd.step(world, 1 / 60);
     assert.isBelow(world.impact[resting], 0.5);
     assert.closeTo(world.position[3 * resting + 1], 0.1, 1e-3);
     assert.isBelow(Math.abs(world.velocity[3 * resting + 1]), 1e-3);
@@ -565,22 +619,22 @@ describe("restitution and impacts", () => {
 
   it("bodies rebound off each other, sharing the impulse by mass", () => {
     const world = Xpbd.make({ ground: false, gravity: [0, 0, 0], collisions: true });
-    const a = Xpbd.addSphere(world, {
+    const firstAddSphereValue = Xpbd.addSphere(world, {
       mass: 1,
       radius: 0.1,
       position: [-0.5, 0, 0],
       restitution: 1,
     });
-    const b = Xpbd.addSphere(world, {
+    const secondAddSphereValue = Xpbd.addSphere(world, {
       mass: 1,
       radius: 0.1,
       position: [0.5, 0, 0],
       restitution: 1,
     });
-    world.velocity[3 * a] = 2;
-    for (let n = 0; n < 60; n++) Xpbd.step(world, 1 / 60);
+    world.velocity[3 * firstAddSphereValue] = 2;
+    for (let count = 0; count < 60; count++) Xpbd.step(world, 1 / 60);
     // Equal masses, elastic: the first stops and the second carries on.
-    assert.closeTo(world.velocity[3 * a], 0, 0.1);
-    assert.closeTo(world.velocity[3 * b], 2, 0.1);
+    assert.closeTo(world.velocity[3 * firstAddSphereValue], 0, 0.1);
+    assert.closeTo(world.velocity[3 * secondAddSphereValue], 2, 0.1);
   });
 });

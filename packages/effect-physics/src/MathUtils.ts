@@ -11,37 +11,39 @@ export const clamp = (value: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, value));
 
 /** `n` modulo `m`, always in `[0, m)` for positive `m`. */
-export const euclideanModulo = (n: number, m: number): number => ((n % m) + m) % m;
+export const euclideanModulo = (count: number, size: number): number =>
+  ((count % size) + size) % size;
 
-/** The point a fraction `t` of the way from `x` to `y`. */
-export const lerp = (x: number, y: number, t: number): number => (1 - t) * x + t * y;
+/** The point a fraction `time` of the way from `xCoord` to `yCoord`. */
+export const lerp = (xCoord: number, yCoord: number, time: number): number =>
+  (1 - time) * xCoord + time * yCoord;
 
-/** The fraction of the way `value` is from `x` to `y`, or 0 when `x` equals `y`. */
-export const inverseLerp = (x: number, y: number, value: number): number =>
-  x === y ? 0 : (value - x) / (y - x);
+/** The fraction of the way `value` is from `xCoord` to `yCoord`, or 0 when `xCoord` equals `yCoord`. */
+export const inverseLerp = (xCoord: number, yCoord: number, value: number): number =>
+  xCoord === yCoord ? 0 : (value - xCoord) / (yCoord - xCoord);
 
-/** Frame-rate independent smoothing of `x` towards `y`, at rate `lambda`, over `dt` seconds. */
-export const damp = (x: number, y: number, lambda: number, dt: number): number =>
-  lerp(x, y, 1 - Math.exp(-lambda * dt));
+/** Frame-rate independent smoothing of `xCoord` towards `yCoord`, at rate `lambda`, over `dt` seconds. */
+export const damp = (xCoord: number, yCoord: number, lambda: number, dt: number): number =>
+  lerp(xCoord, yCoord, 1 - Math.exp(-lambda * dt));
 
-/** `x` mapped linearly from `[a1, a2]` to `[b1, b2]`. */
-export const mapLinear = (x: number, a1: number, a2: number, b1: number, b2: number): number =>
-  b1 + ((x - a1) * (b2 - b1)) / (a2 - a1);
+/** `xCoord` mapped linearly from `[a1, a2]` to `[b1, b2]`. */
+export const mapLinear = (xCoord: number, a1: number, a2: number, b1: number, b2: number): number =>
+  b1 + ((xCoord - a1) * (b2 - b1)) / (a2 - a1);
 
 /** 0 at `min`, 1 at `max`, smooth (cubic) in between. */
-export const smoothstep = (x: number, min: number, max: number): number => {
-  if (x <= min) return 0;
-  if (x >= max) return 1;
-  const t = (x - min) / (max - min);
-  return t * t * (3 - 2 * t);
+export const smoothstep = (xCoord: number, min: number, max: number): number => {
+  if (xCoord <= min) return 0;
+  if (xCoord >= max) return 1;
+  const quotient = (xCoord - min) / (max - min);
+  return quotient * quotient * (3 - 2 * quotient);
 };
 
 /** As `smoothstep`, with zero first and second derivatives at the ends (quintic). */
-export const smootherstep = (x: number, min: number, max: number): number => {
-  if (x <= min) return 0;
-  if (x >= max) return 1;
-  const t = (x - min) / (max - min);
-  return t * t * t * (t * (t * 6 - 15) + 10);
+export const smootherstep = (xCoord: number, min: number, max: number): number => {
+  if (xCoord <= min) return 0;
+  if (xCoord >= max) return 1;
+  const quotient = (xCoord - min) / (max - min);
+  return quotient * quotient * quotient * (quotient * (quotient * 6 - 15) + 10);
 };
 
 /** Degrees to radians. */
@@ -64,6 +66,6 @@ export const floorPowerOfTwo = (value: number): number =>
 
 /** The shortest signed angle from `from` to `to`, in `(-π, π]`. */
 export const deltaAngle = (from: number, to: number): number => {
-  const d = euclideanModulo(to - from, 2 * Math.PI);
-  return d > Math.PI ? d - 2 * Math.PI : d;
+  const euclideanModuloValue = euclideanModulo(to - from, 2 * Math.PI);
+  return euclideanModuloValue > Math.PI ? euclideanModuloValue - 2 * Math.PI : euclideanModuloValue;
 };

@@ -32,12 +32,12 @@ export const NoColorSpace = "";
 export type ColorSpace = typeof SRGBColorSpace | typeof LinearSRGBColorSpace | typeof NoColorSpace;
 
 /** One sRGB-encoded channel (0–1) to linear light. */
-export const srgbToLinear = (c: number): number =>
-  c < 0.04045 ? c * 0.0773993808 : Math.pow(c * 0.9478672986 + 0.0521327014, 2.4);
+export const srgbToLinear = (code: number): number =>
+  code < 0.04045 ? code * 0.0773993808 : Math.pow(code * 0.9478672986 + 0.0521327014, 2.4);
 
 /** One linear channel (0–1) to sRGB encoding. */
-export const linearToSrgb = (c: number): number =>
-  c < 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 0.41666) - 0.055;
+export const linearToSrgb = (code: number): number =>
+  code < 0.0031308 ? code * 12.92 : 1.055 * Math.pow(code, 0.41666) - 0.055;
 
 const NAMED = HashMap.make(
   ["black", 0x000000],
@@ -65,61 +65,73 @@ const NAMED = HashMap.make(
 );
 
 /** A new colour from linear channels, white unless given (`f64` unless stated). */
-export const make = (r = 1, g = 1, b = 1, precision: Precision = "f64"): Color =>
-  set(alloc(3, precision), r, g, b);
+export const make = (radius = 1, gain = 1, bound = 1, precision: Precision = "f64"): Color =>
+  set(alloc(3, precision), radius, gain, bound);
 
-export const clone = (c: ReadonlyFloats): Color => make(c[0], c[1], c[2]);
+export const clone = (current: ReadonlyFloats): Color => make(current[0], current[1], current[2]);
 
 /** Sets the linear channels. */
-export const set = (out: Color, r: number, g: number, b: number): Color => {
-  out[0] = r;
-  out[1] = g;
-  out[2] = b;
+export const set = (out: Color, radius: number, gain: number, bound: number): Color => {
+  out[0] = radius;
+  out[1] = gain;
+  out[2] = bound;
   return out;
 };
 
-export const setScalar = (out: Color, s: number): Color => set(out, s, s, s);
+export const setScalar = (out: Color, scale: number): Color => set(out, scale, scale, scale);
 
-export const copy = (out: Color, c: ReadonlyFloats): Color => set(out, c[0], c[1], c[2]);
+export const copy = (out: Color, current: ReadonlyFloats): Color =>
+  set(out, current[0], current[1], current[2]);
 
 export const fromArray = (out: Color, array: ReadonlyFloats, offset = 0): Color =>
   set(out, array[offset], array[offset + 1], array[offset + 2]);
 
-export const toArray = <A extends Floats>(c: ReadonlyFloats, array: A, offset = 0): A => {
-  array[offset] = c[0];
-  array[offset + 1] = c[1];
-  array[offset + 2] = c[2];
+export const toArray = <A extends Floats>(current: ReadonlyFloats, array: A, offset = 0): A => {
+  array[offset] = current[0];
+  array[offset + 1] = current[1];
+  array[offset + 2] = current[2];
   return array;
 };
 
-export const toRecord = (c: ReadonlyFloats): Record => ({ r: c[0], g: c[1], b: c[2] });
+export const toRecord = (current: ReadonlyFloats): Record => ({
+  r: current[0],
+  g: current[1],
+  b: current[2],
+});
 
-export const fromRecord = (out: Color, r: Record): Color => set(out, r.r, r.g, r.b);
+export const fromRecord = (out: Color, result: Record): Color =>
+  set(out, result.r, result.g, result.b);
 
 /** Channels 0–1, linear unless `colorSpace` says sRGB. */
 export const setRGB = (
   out: Color,
-  r: number,
-  g: number,
-  b: number,
+  radius: number,
+  gain: number,
+  bound: number,
   colorSpace: ColorSpace = LinearSRGBColorSpace,
 ): Color =>
   colorSpace === SRGBColorSpace
-    ? set(out, srgbToLinear(r), srgbToLinear(g), srgbToLinear(b))
-    : set(out, r, g, b);
+    ? set(out, srgbToLinear(radius), srgbToLinear(gain), srgbToLinear(bound))
+    : set(out, radius, gain, bound);
 
 /** An sRGB hex number such as `0xff8800`. */
 export const setHex = (out: Color, hex: number, colorSpace: ColorSpace = SRGBColorSpace): Color => {
-  const h = Math.floor(hex);
-  return setRGB(out, ((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255, colorSpace);
+  const whole = Math.floor(hex);
+  return setRGB(
+    out,
+    ((whole >> 16) & 255) / 255,
+    ((whole >> 8) & 255) / 255,
+    (whole & 255) / 255,
+    colorSpace,
+  );
 };
 
-const hue2rgb = (p: number, q: number, t0: number) => {
-  const t = t0 < 0 ? t0 + 1 : t0 > 1 ? t0 - 1 : t0;
-  if (t < 1 / 6) return p + (q - p) * 6 * t;
-  if (t < 1 / 2) return q;
-  if (t < 2 / 3) return p + (q - p) * 6 * (2 / 3 - t);
-  return p;
+const hue2rgb = (point: number, quotient: number, t0: number) => {
+  const sum = t0 < 0 ? t0 + 1 : t0 > 1 ? t0 - 1 : t0;
+  if (sum < 1 / 6) return point + (quotient - point) * 6 * sum;
+  if (sum < 1 / 2) return quotient;
+  if (sum < 2 / 3) return point + (quotient - point) * 6 * (2 / 3 - sum);
+  return point;
 };
 
 /** Hue, saturation and lightness, 0–1 each, of the channels in `colorSpace` (linear unless stated, as three.js). */
@@ -130,17 +142,21 @@ export const setHSL = (
   l0: number,
   colorSpace: ColorSpace = LinearSRGBColorSpace,
 ): Color => {
-  const h = euclideanModulo(h0, 1);
-  const s = clamp(s0, 0, 1);
-  const l = clamp(l0, 0, 1);
-  if (s === 0) return setRGB(out, l, l, l, colorSpace);
-  const p = l <= 0.5 ? l * (1 + s) : l + s - l * s;
-  const q = 2 * l - p;
+  const euclideanModuloValue = euclideanModulo(h0, 1);
+  const firstClampValue = clamp(s0, 0, 1);
+  const secondClampValue = clamp(l0, 0, 1);
+  if (firstClampValue === 0)
+    return setRGB(out, secondClampValue, secondClampValue, secondClampValue, colorSpace);
+  const product =
+    secondClampValue <= 0.5
+      ? secondClampValue * (1 + firstClampValue)
+      : secondClampValue + firstClampValue - secondClampValue * firstClampValue;
+  const difference = 2 * secondClampValue - product;
   return setRGB(
     out,
-    hue2rgb(q, p, h + 1 / 3),
-    hue2rgb(q, p, h),
-    hue2rgb(q, p, h - 1 / 3),
+    hue2rgb(difference, product, euclideanModuloValue + 1 / 3),
+    hue2rgb(difference, product, euclideanModuloValue),
+    hue2rgb(difference, product, euclideanModuloValue - 1 / 3),
     colorSpace,
   );
 };
@@ -154,49 +170,49 @@ export const setStyle = (
   style: string,
   colorSpace: ColorSpace = SRGBColorSpace,
 ): boolean => {
-  const s = style.trim();
-  const fn = /^(\w+)\(([^)]*)\)$/.exec(s);
+  const trimText = style.trim();
+  const fn = /^(\w+)\(([^)]*)\)$/.exec(trimText);
   if (fn) {
-    const [a = "0", b = "0", c = "0"] = fn[2].split(/[\s,/]+/).filter(Boolean);
-    const num = (p: string, scale: number) =>
-      p.endsWith("%") ? parseFloat(p) / 100 : parseFloat(p) / scale;
+    const [left = "0", right = "0", character = "0"] = fn[2].split(/[\s,/]+/).filter(Boolean);
+    const num = (path: string, scale: number) =>
+      path.endsWith("%") ? parseFloat(path) / 100 : parseFloat(path) / scale;
     const name = fn[1];
     if (name === "rgb" || name === "rgba") {
       setRGB(
         out,
-        Math.min(1, num(a, 255)),
-        Math.min(1, num(b, 255)),
-        Math.min(1, num(c, 255)),
+        Math.min(1, num(left, 255)),
+        Math.min(1, num(right, 255)),
+        Math.min(1, num(character, 255)),
         colorSpace,
       );
       return true;
     }
     if (name === "hsl" || name === "hsla") {
-      setHSL(out, parseFloat(a) / 360, num(b, 100), num(c, 100), colorSpace);
+      setHSL(out, parseFloat(left) / 360, num(right, 100), num(character, 100), colorSpace);
       return true;
     }
     return false;
   }
-  const hex = /^#([A-Fa-f\d]+)$/.exec(s);
+  const hex = /^#([A-Fa-f\d]+)$/.exec(trimText);
   if (hex) {
-    const h = hex[1];
-    if (h.length === 3) {
+    const hexEntry = hex[1];
+    if (hexEntry.length === 3) {
       setRGB(
         out,
-        parseInt(h[0], 16) / 15,
-        parseInt(h[1], 16) / 15,
-        parseInt(h[2], 16) / 15,
+        parseInt(hexEntry[0], 16) / 15,
+        parseInt(hexEntry[1], 16) / 15,
+        parseInt(hexEntry[2], 16) / 15,
         colorSpace,
       );
       return true;
     }
-    if (h.length === 6 || h.length === 8) {
-      setHex(out, parseInt(h.slice(0, 6), 16), colorSpace);
+    if (hexEntry.length === 6 || hexEntry.length === 8) {
+      setHex(out, parseInt(hexEntry.slice(0, 6), 16), colorSpace);
       return true;
     }
     return false;
   }
-  return Option.match(HashMap.get(NAMED, s.toLowerCase()), {
+  return Option.match(HashMap.get(NAMED, trimText.toLowerCase()), {
     onNone: () => false,
     onSome: (named) => {
       setHex(out, named, colorSpace);
@@ -208,18 +224,21 @@ export const setStyle = (
 /** The channels encoded in `colorSpace` (linear unless stated), written as `[r, g, b]`. */
 export const getRGB = (
   out: Floats,
-  c: ReadonlyFloats,
+  current: ReadonlyFloats,
   colorSpace: ColorSpace = LinearSRGBColorSpace,
 ): Floats =>
   colorSpace === SRGBColorSpace
-    ? set(out, linearToSrgb(c[0]), linearToSrgb(c[1]), linearToSrgb(c[2]))
-    : set(out, c[0], c[1], c[2]);
+    ? set(out, linearToSrgb(current[0]), linearToSrgb(current[1]), linearToSrgb(current[2]))
+    : set(out, current[0], current[1], current[2]);
 
 const _rgb = new Float64Array(3);
 
 /** As a hex number, sRGB unless stated. */
-export const getHex = (c: ReadonlyFloats, colorSpace: ColorSpace = SRGBColorSpace): number => {
-  getRGB(_rgb, c, colorSpace);
+export const getHex = (
+  current: ReadonlyFloats,
+  colorSpace: ColorSpace = SRGBColorSpace,
+): number => {
+  getRGB(_rgb, current, colorSpace);
   return (
     (Math.round(clamp(_rgb[0] * 255, 0, 255)) << 16) |
     (Math.round(clamp(_rgb[1] * 255, 0, 255)) << 8) |
@@ -228,93 +247,119 @@ export const getHex = (c: ReadonlyFloats, colorSpace: ColorSpace = SRGBColorSpac
 };
 
 /** As six hex digits, such as `"ff8800"`. */
-export const getHexString = (c: ReadonlyFloats, colorSpace: ColorSpace = SRGBColorSpace): string =>
-  getHex(c, colorSpace).toString(16).padStart(6, "0");
+export const getHexString = (
+  current: ReadonlyFloats,
+  colorSpace: ColorSpace = SRGBColorSpace,
+): string => getHex(current, colorSpace).toString(16).padStart(6, "0");
 
 /** As a CSS `rgb(…)` string, sRGB unless stated. */
-export const getStyle = (c: ReadonlyFloats, colorSpace: ColorSpace = SRGBColorSpace): string => {
-  getRGB(_rgb, c, colorSpace);
+export const getStyle = (
+  current: ReadonlyFloats,
+  colorSpace: ColorSpace = SRGBColorSpace,
+): string => {
+  getRGB(_rgb, current, colorSpace);
   return `rgb(${Math.round(_rgb[0] * 255)},${Math.round(_rgb[1] * 255)},${Math.round(_rgb[2] * 255)})`;
 };
 
 /** Hue, saturation and lightness (0–1 each) of the channels in `colorSpace`, written as `[h, s, l]`. */
 export const getHSL = (
   out: Floats,
-  c: ReadonlyFloats,
+  current: ReadonlyFloats,
   colorSpace: ColorSpace = LinearSRGBColorSpace,
 ): Floats => {
-  getRGB(_rgb, c, colorSpace);
-  const r = _rgb[0],
-    g = _rgb[1],
-    b = _rgb[2];
-  const hi = Math.max(r, g, b);
-  const lo = Math.min(r, g, b);
-  const l = (lo + hi) / 2;
-  if (lo === hi) return set(out, 0, 0, l);
+  getRGB(_rgb, current, colorSpace);
+  const firstRgbEntry = _rgb[0],
+    secondRgbEntry = _rgb[1],
+    thirdRgbEntry = _rgb[2];
+  const hi = Math.max(firstRgbEntry, secondRgbEntry, thirdRgbEntry);
+  const lo = Math.min(firstRgbEntry, secondRgbEntry, thirdRgbEntry);
+  const firstQuotient = (lo + hi) / 2;
+  if (lo === hi) return set(out, 0, 0, firstQuotient);
   const delta = hi - lo;
-  const s = l <= 0.5 ? delta / (hi + lo) : delta / (2 - hi - lo);
-  const h =
-    hi === r
-      ? (g - b) / delta + (g < b ? 6 : 0)
-      : hi === g
-        ? (b - r) / delta + 2
-        : (r - g) / delta + 4;
-  return set(out, h / 6, s, l);
+  const secondQuotient = firstQuotient <= 0.5 ? delta / (hi + lo) : delta / (2 - hi - lo);
+  const sum =
+    hi === firstRgbEntry
+      ? (secondRgbEntry - thirdRgbEntry) / delta + (secondRgbEntry < thirdRgbEntry ? 6 : 0)
+      : hi === secondRgbEntry
+        ? (thirdRgbEntry - firstRgbEntry) / delta + 2
+        : (firstRgbEntry - secondRgbEntry) / delta + 4;
+  return set(out, sum / 6, secondQuotient, firstQuotient);
 };
 
 const _hsl = new Float64Array(3);
 const _hsl2 = new Float64Array(3);
 
-/** `c` with its hue, saturation and lightness shifted. */
+/** `current` with its hue, saturation and lightness shifted. */
 export const offsetHSL = (
   out: Color,
-  c: ReadonlyFloats,
+  current: ReadonlyFloats,
   h: number,
-  s: number,
-  l: number,
+  scale: number,
+  length: number,
 ): Color => {
-  getHSL(_hsl, c);
-  return setHSL(out, _hsl[0] + h, _hsl[1] + s, _hsl[2] + l);
+  getHSL(_hsl, current);
+  return setHSL(out, _hsl[0] + h, _hsl[1] + scale, _hsl[2] + length);
 };
 
-/** Linear-light `c` converted to sRGB-encoded channels. */
-export const convertLinearToSRGB = (out: Color, c: ReadonlyFloats): Color =>
-  set(out, linearToSrgb(c[0]), linearToSrgb(c[1]), linearToSrgb(c[2]));
+/** Linear-light `current` converted to sRGB-encoded channels. */
+export const convertLinearToSRGB = (out: Color, current: ReadonlyFloats): Color =>
+  set(out, linearToSrgb(current[0]), linearToSrgb(current[1]), linearToSrgb(current[2]));
 
-/** sRGB-encoded `c` converted to linear-light channels. */
-export const convertSRGBToLinear = (out: Color, c: ReadonlyFloats): Color =>
-  set(out, srgbToLinear(c[0]), srgbToLinear(c[1]), srgbToLinear(c[2]));
+/** sRGB-encoded `current` converted to linear-light channels. */
+export const convertSRGBToLinear = (out: Color, current: ReadonlyFloats): Color =>
+  set(out, srgbToLinear(current[0]), srgbToLinear(current[1]), srgbToLinear(current[2]));
 
-export const add = (out: Color, a: ReadonlyFloats, b: ReadonlyFloats): Color =>
-  set(out, a[0] + b[0], a[1] + b[1], a[2] + b[2]);
+export const add = (out: Color, first: ReadonlyFloats, second: ReadonlyFloats): Color =>
+  set(out, first[0] + second[0], first[1] + second[1], first[2] + second[2]);
 
-export const addScalar = (out: Color, c: ReadonlyFloats, s: number): Color =>
-  set(out, c[0] + s, c[1] + s, c[2] + s);
+export const addScalar = (out: Color, current: ReadonlyFloats, scale: number): Color =>
+  set(out, current[0] + scale, current[1] + scale, current[2] + scale);
 
 /** `a − b`, floored at zero per channel. */
-export const sub = (out: Color, a: ReadonlyFloats, b: ReadonlyFloats): Color =>
-  set(out, Math.max(0, a[0] - b[0]), Math.max(0, a[1] - b[1]), Math.max(0, a[2] - b[2]));
+export const sub = (out: Color, first: ReadonlyFloats, second: ReadonlyFloats): Color =>
+  set(
+    out,
+    Math.max(0, first[0] - second[0]),
+    Math.max(0, first[1] - second[1]),
+    Math.max(0, first[2] - second[2]),
+  );
 
-export const multiply = (out: Color, a: ReadonlyFloats, b: ReadonlyFloats): Color =>
-  set(out, a[0] * b[0], a[1] * b[1], a[2] * b[2]);
+export const multiply = (out: Color, first: ReadonlyFloats, second: ReadonlyFloats): Color =>
+  set(out, first[0] * second[0], first[1] * second[1], first[2] * second[2]);
 
-export const multiplyScalar = (out: Color, c: ReadonlyFloats, s: number): Color =>
-  set(out, c[0] * s, c[1] * s, c[2] * s);
+export const multiplyScalar = (out: Color, current: ReadonlyFloats, scale: number): Color =>
+  set(out, current[0] * scale, current[1] * scale, current[2] * scale);
 
-/** The colour a fraction `t` of the way from `a` to `b`, in linear light (three.js's `lerpColors`). */
-export const lerp = (out: Color, a: ReadonlyFloats, b: ReadonlyFloats, t: number): Color =>
-  set(out, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
+/** The colour a fraction `time` of the way from `first` to `second`, in linear light (three.js's `lerpColors`). */
+export const lerp = (
+  out: Color,
+  first: ReadonlyFloats,
+  second: ReadonlyFloats,
+  time: number,
+): Color =>
+  set(
+    out,
+    first[0] + (second[0] - first[0]) * time,
+    first[1] + (second[1] - first[1]) * time,
+    first[2] + (second[2] - first[2]) * time,
+  );
 
-/** The colour a fraction `t` of the way from `a` to `b` in hue, saturation and lightness. */
-export const lerpHSL = (out: Color, a: ReadonlyFloats, b: ReadonlyFloats, t: number): Color => {
-  getHSL(_hsl, a);
-  getHSL(_hsl2, b);
+/** The colour a fraction `time` of the way from `first` to `second` in hue, saturation and lightness. */
+export const lerpHSL = (
+  out: Color,
+  first: ReadonlyFloats,
+  second: ReadonlyFloats,
+  time: number,
+): Color => {
+  getHSL(_hsl, first);
+  getHSL(_hsl2, second);
   return setHSL(
     out,
-    _hsl[0] + (_hsl2[0] - _hsl[0]) * t,
-    _hsl[1] + (_hsl2[1] - _hsl[1]) * t,
-    _hsl[2] + (_hsl2[2] - _hsl[2]) * t,
+    _hsl[0] + (_hsl2[0] - _hsl[0]) * time,
+    _hsl[1] + (_hsl2[1] - _hsl[1]) * time,
+    _hsl[2] + (_hsl2[2] - _hsl[2]) * time,
   );
 };
 
-export const equals = (a: ReadonlyFloats, b: ReadonlyFloats): boolean => equalsN(a, b, 3);
+export const equals = (left: ReadonlyFloats, right: ReadonlyFloats): boolean =>
+  equalsN(left, right, 3);

@@ -14,50 +14,66 @@ export interface Quat {
 
 // ------------------------------------------------------------ maths
 
-const v3 = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
-const add = (a: Vec3, b: Vec3): Vec3 => v3(a.x + b.x, a.y + b.y, a.z + b.z);
-const sub = (a: Vec3, b: Vec3): Vec3 => v3(a.x - b.x, a.y - b.y, a.z - b.z);
-const scale = (a: Vec3, k: number): Vec3 => v3(a.x * k, a.y * k, a.z * k);
-const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
-const cross = (a: Vec3, b: Vec3): Vec3 =>
-  v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
-const len = (a: Vec3) => Math.hypot(a.x, a.y, a.z);
+const v3 = (xCoord: number, yCoord: number, zCoord: number): Vec3 => ({
+  x: xCoord,
+  y: yCoord,
+  z: zCoord,
+});
+const add = (left: Vec3, right: Vec3): Vec3 =>
+  v3(left.x + right.x, left.y + right.y, left.z + right.z);
+const sub = (left: Vec3, right: Vec3): Vec3 =>
+  v3(left.x - right.x, left.y - right.y, left.z - right.z);
+const scale = (vec3: Vec3, position: number): Vec3 =>
+  v3(vec3.x * position, vec3.y * position, vec3.z * position);
+const dot = (left: Vec3, right: Vec3) => left.x * right.x + left.y * right.y + left.z * right.z;
+const cross = (left: Vec3, right: Vec3): Vec3 =>
+  v3(
+    left.y * right.z - left.z * right.y,
+    left.z * right.x - left.x * right.z,
+    left.x * right.y - left.y * right.x,
+  );
+const len = (vec3: Vec3) => Math.hypot(vec3.x, vec3.y, vec3.z);
 
 const IDENTITY_QUAT: Quat = { x: 0, y: 0, z: 0, w: 1 };
 
-const quatMultiply = (a: Quat, b: Quat): Quat => ({
-  w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
-  x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
-  y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
-  z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+const quatMultiply = (left: Quat, right: Quat): Quat => ({
+  w: left.w * right.w - left.x * right.x - left.y * right.y - left.z * right.z,
+  x: left.w * right.x + left.x * right.w + left.y * right.z - left.z * right.y,
+  y: left.w * right.y - left.x * right.z + left.y * right.w + left.z * right.x,
+  z: left.w * right.z + left.x * right.y - left.y * right.x + left.z * right.w,
 });
-const quatConjugate = (q: Quat): Quat => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w });
-const normalizeQuat = (q: Quat): Quat => {
-  const l = Math.hypot(q.x, q.y, q.z, q.w) || 1;
-  return { x: q.x / l, y: q.y / l, z: q.z / l, w: q.w / l };
+const quatConjugate = (quat: Quat): Quat => ({ x: -quat.x, y: -quat.y, z: -quat.z, w: quat.w });
+const normalizeQuat = (quat: Quat): Quat => {
+  const hypotenuse = Math.hypot(quat.x, quat.y, quat.z, quat.w) || 1;
+  return {
+    x: quat.x / hypotenuse,
+    y: quat.y / hypotenuse,
+    z: quat.z / hypotenuse,
+    w: quat.w / hypotenuse,
+  };
 };
 /** `v` rotated by unit `q`. */
-const rotate = (q: Quat, v: Vec3): Vec3 => {
-  const u = v3(q.x, q.y, q.z);
-  const t = scale(cross(u, v), 2);
-  return add(add(v, scale(t, q.w)), cross(u, t));
+const rotate = (quat: Quat, vec3: Vec3): Vec3 => {
+  const firstVec3 = v3(quat.x, quat.y, quat.z);
+  const secondVec3 = scale(cross(firstVec3, vec3), 2);
+  return add(add(vec3, scale(secondVec3, quat.w)), cross(firstVec3, secondVec3));
 };
-const unrotate = (q: Quat, v: Vec3) => rotate(quatConjugate(q), v);
+const unrotate = (quat: Quat, vec3: Vec3) => rotate(quatConjugate(quat), vec3);
 /** The rotation vector (axis × angle) of unit `q`, the short way round. */
-const rotationVector = (q: Quat): Vec3 => {
-  const s = q.w < 0 ? -1 : 1;
-  const sin = Math.hypot(q.x, q.y, q.z);
-  if (sin < 1e-9) return v3(2 * s * q.x, 2 * s * q.y, 2 * s * q.z);
-  const angle = 2 * Math.atan2(sin, Math.abs(q.w));
-  return scale(v3(s * q.x, s * q.y, s * q.z), angle / sin);
+const rotationVector = (quat: Quat): Vec3 => {
+  const value = quat.w < 0 ? -1 : 1;
+  const sin = Math.hypot(quat.x, quat.y, quat.z);
+  if (sin < 1e-9) return v3(2 * value * quat.x, 2 * value * quat.y, 2 * value * quat.z);
+  const angle = 2 * Math.atan2(sin, Math.abs(quat.w));
+  return scale(v3(value * quat.x, value * quat.y, value * quat.z), angle / sin);
 };
-/** Unit `q` turned by the small world rotation vector `r` (q ← q + ½ r q). */
-const spin = (q: Quat, r: Vec3): Quat =>
+/** Unit `quat` turned by the small world rotation vector `vec3` (q ← q + ½ r q). */
+const spin = (quat: Quat, vec3: Vec3): Quat =>
   normalizeQuat({
-    x: q.x + 0.5 * (r.x * q.w + r.y * q.z - r.z * q.y),
-    y: q.y + 0.5 * (-r.x * q.z + r.y * q.w + r.z * q.x),
-    z: q.z + 0.5 * (r.x * q.y - r.y * q.x + r.z * q.w),
-    w: q.w + 0.5 * (-r.x * q.x - r.y * q.y - r.z * q.z),
+    x: quat.x + 0.5 * (vec3.x * quat.w + vec3.y * quat.z - vec3.z * quat.y),
+    y: quat.y + 0.5 * (-vec3.x * quat.z + vec3.y * quat.w + vec3.z * quat.x),
+    z: quat.z + 0.5 * (vec3.x * quat.y - vec3.y * quat.x + vec3.z * quat.w),
+    w: quat.w + 0.5 * (-vec3.x * quat.x - vec3.y * quat.y - vec3.z * quat.z),
   });
 
 // ------------------------------------------------------------ the model
@@ -144,16 +160,16 @@ export const capsuleBody = (opts: {
 }): CapsuleBody => {
   // A solid cylinder along a → b (the caps' share is small at these proportions).
   const axis = sub(opts.b, opts.a);
-  const l = len(axis) + opts.radius;
-  const r = opts.radius;
-  const along = 0.5 * opts.mass * r * r;
-  const across = (opts.mass * (3 * r * r + l * l)) / 12;
+  const sum = len(axis) + opts.radius;
+  const radius = opts.radius;
+  const along = 0.5 * opts.mass * radius * radius;
+  const across = (opts.mass * (3 * radius * radius + sum * sum)) / 12;
   // Principal axes: ours are x, y, z; a bone's axis is near one of them at rest.
-  const u = len(axis) > 1e-6 ? scale(axis, 1 / len(axis)) : v3(0, 1, 0);
+  const vec3 = len(axis) > 1e-6 ? scale(axis, 1 / len(axis)) : v3(0, 1, 0);
   const inertia = v3(
-    across + (along - across) * u.x * u.x,
-    across + (along - across) * u.y * u.y,
-    across + (along - across) * u.z * u.z,
+    across + (along - across) * vec3.x * vec3.x,
+    across + (along - across) * vec3.y * vec3.y,
+    across + (along - across) * vec3.z * vec3.z,
   );
   const orientation = opts.orientation ?? IDENTITY_QUAT;
   return {
@@ -161,7 +177,7 @@ export const capsuleBody = (opts: {
     inertia,
     a: opts.a,
     b: opts.b,
-    radius: r,
+    radius,
     position: opts.position,
     orientation,
     velocity: v3(0, 0, 0),
@@ -171,17 +187,24 @@ export const capsuleBody = (opts: {
 };
 
 /** Inverse inertia applied to a world vector. */
-const invInertia = (b: CapsuleBody, w: Vec3): Vec3 => {
-  const l = unrotate(b.orientation, w);
-  return rotate(b.orientation, v3(l.x / b.inertia.x, l.y / b.inertia.y, l.z / b.inertia.z));
+const invInertia = (other: CapsuleBody, vec3: Vec3): Vec3 => {
+  const unrotateResult = unrotate(other.orientation, vec3);
+  return rotate(
+    other.orientation,
+    v3(
+      unrotateResult.x / other.inertia.x,
+      unrotateResult.y / other.inertia.y,
+      unrotateResult.z / other.inertia.z,
+    ),
+  );
 };
 
 /** Generalised inverse mass for a push along unit `n` at world offset `r` (or a pure turn when `r` is null). */
-const weight = (b: CapsuleBody | null, r: Vec3 | null, n: Vec3) => {
-  if (!b) return 0;
-  if (!r) return dot(n, invInertia(b, n));
-  const rn = cross(r, n);
-  return 1 / b.mass + dot(rn, invInertia(b, rn));
+const weight = (other: CapsuleBody | null, firstVec3: Vec3 | null, secondVec3: Vec3) => {
+  if (!other) return 0;
+  if (!firstVec3) return dot(secondVec3, invInertia(other, secondVec3));
+  const rn = cross(firstVec3, secondVec3);
+  return 1 / other.mass + dot(rn, invInertia(other, rn));
 };
 
 /** Moves the two bodies' points apart by `corr` (body 1's point moves along it, body 2's against). */
@@ -193,19 +216,19 @@ const applyPositional = (
   corr: Vec3,
   compliance = 0,
 ) => {
-  const c = len(corr);
-  if (c < 1e-9) return;
-  const n = scale(corr, 1 / c);
-  const w = weight(b1, r1, n) + weight(b2, r2, n);
-  if (w <= 0) return;
-  const p = scale(n, c / (w + compliance));
+  const lenValue = len(corr);
+  if (lenValue < 1e-9) return;
+  const firstVec3 = scale(corr, 1 / lenValue);
+  const sum = weight(b1, r1, firstVec3) + weight(b2, r2, firstVec3);
+  if (sum <= 0) return;
+  const secondVec3 = scale(firstVec3, lenValue / (sum + compliance));
   if (b1) {
-    b1.position = add(b1.position, scale(p, 1 / b1.mass));
-    b1.orientation = spin(b1.orientation, invInertia(b1, cross(r1, p)));
+    b1.position = add(b1.position, scale(secondVec3, 1 / b1.mass));
+    b1.orientation = spin(b1.orientation, invInertia(b1, cross(r1, secondVec3)));
   }
   if (b2) {
-    b2.position = sub(b2.position, scale(p, 1 / b2.mass));
-    b2.orientation = spin(b2.orientation, scale(invInertia(b2, cross(r2, p)), -1));
+    b2.position = sub(b2.position, scale(secondVec3, 1 / b2.mass));
+    b2.orientation = spin(b2.orientation, scale(invInertia(b2, cross(r2, secondVec3)), -1));
   }
 };
 
@@ -219,20 +242,20 @@ const applyAngular = (
   corr: Vec3,
   compliance = 0,
 ) => {
-  const c = len(corr);
-  if (c < 1e-9) return;
-  const n = scale(corr, 1 / c);
-  const w = weight(b1, null, n) + weight(b2, null, n);
-  if (w <= 0) return;
-  const p = scale(n, c / (w + compliance));
-  if (b1) b1.orientation = spin(b1.orientation, invInertia(b1, p));
-  if (b2) b2.orientation = spin(b2.orientation, scale(invInertia(b2, p), -1));
+  const lenValue = len(corr);
+  if (lenValue < 1e-9) return;
+  const firstVec3 = scale(corr, 1 / lenValue);
+  const sum = weight(b1, null, firstVec3) + weight(b2, null, firstVec3);
+  if (sum <= 0) return;
+  const secondVec3 = scale(firstVec3, lenValue / (sum + compliance));
+  if (b1) b1.orientation = spin(b1.orientation, invInertia(b1, secondVec3));
+  if (b2) b2.orientation = spin(b2.orientation, scale(invInertia(b2, secondVec3), -1));
 };
 
 /** How far a drive closes its error in one substep `h`: a spring of natural frequency ω, implicitly. */
 const driveFraction = (omega: number, h: number) => {
-  const k = omega * omega * h * h;
-  return k / (1 + k);
+  const product = omega * omega * h * h;
+  return product / (1 + product);
 };
 
 /**
@@ -240,105 +263,117 @@ const driveFraction = (omega: number, h: number) => {
  * a load, k = load · ω²; without, it is chosen so the drive closes the
  * fraction a spring of ω would on the two bodies alone.
  */
-const muscleCompliance = (m: Muscle, h: number, w: number) =>
-  m.load !== undefined
-    ? 1 / (m.load * m.omega * m.omega * h * h)
-    : (w * (1 - driveFraction(m.omega, h))) / driveFraction(m.omega, h);
+const muscleCompliance = (muscle: Muscle, h: number, wCoord: number) =>
+  muscle.load !== undefined
+    ? 1 / (muscle.load * muscle.omega * muscle.omega * h * h)
+    : (wCoord * (1 - driveFraction(muscle.omega, h))) / driveFraction(muscle.omega, h);
 
 // ------------------------------------------------------------ the step
 
 /** One substep's worth of joint constraints, limits and muscles. */
-const solveJoint = (rd: Ragdoll, j: Joint, h: number) => {
-  const p = rd.bodies[j.parent]!;
-  const c = rd.bodies[j.child]!;
+const solveJoint = (rd: Ragdoll, joint: Joint, h: number) => {
+  const firstBody = rd.bodies[joint.parent]!;
+  const secondBody = rd.bodies[joint.child]!;
   // The muscle: turn the child towards parent · target.
-  if (j.muscle.omega > 0) {
-    const want = quatMultiply(p.orientation, j.target);
-    const err = rotationVector(quatMultiply(want, quatConjugate(c.orientation)));
-    const e = len(err);
-    if (e > 1e-9) {
-      const n = scale(err, 1 / e);
-      const w = weight(p, null, n) + weight(c, null, n);
-      applyAngular(p, c, scale(err, -1), muscleCompliance(j.muscle, h, w));
+  if (joint.muscle.omega > 0) {
+    const want = quatMultiply(firstBody.orientation, joint.target);
+    const err = rotationVector(quatMultiply(want, quatConjugate(secondBody.orientation)));
+    const lenValue = len(err);
+    if (lenValue > 1e-9) {
+      const vec3 = scale(err, 1 / lenValue);
+      const sum = weight(firstBody, null, vec3) + weight(secondBody, null, vec3);
+      applyAngular(firstBody, secondBody, scale(err, -1), muscleCompliance(joint.muscle, h, sum));
     }
   }
   // Limits.
-  if (j.hinge) {
-    const a1 = rotate(p.orientation, j.hinge.axis);
-    const a2 = rotate(c.orientation, j.hinge.axis);
-    applyAngular(p, c, cross(a1, a2));
+  if (joint.hinge) {
+    const a1 = rotate(firstBody.orientation, joint.hinge.axis);
+    const a2 = rotate(secondBody.orientation, joint.hinge.axis);
+    applyAngular(firstBody, secondBody, cross(a1, a2));
     // The angle about the hinge, from rest.
-    const r = rotationVector(quatMultiply(quatConjugate(p.orientation), c.orientation));
-    const angle = dot(r, j.hinge.axis);
-    const clamped = Math.min(j.hinge.max, Math.max(j.hinge.min, angle));
+    const vec3 = rotationVector(
+      quatMultiply(quatConjugate(firstBody.orientation), secondBody.orientation),
+    );
+    const angle = dot(vec3, joint.hinge.axis);
+    const clamped = Math.min(joint.hinge.max, Math.max(joint.hinge.min, angle));
     if (clamped !== angle)
-      applyAngular(p, c, scale(rotate(p.orientation, j.hinge.axis), angle - clamped));
-  } else if (j.cone !== undefined) {
-    const r = rotationVector(quatMultiply(quatConjugate(p.orientation), c.orientation));
-    const angle = len(r);
-    if (angle > j.cone)
-      applyAngular(p, c, scale(rotate(p.orientation, r), (angle - j.cone) / angle));
+      applyAngular(
+        firstBody,
+        secondBody,
+        scale(rotate(firstBody.orientation, joint.hinge.axis), angle - clamped),
+      );
+  } else if (joint.cone !== undefined) {
+    const vec3 = rotationVector(
+      quatMultiply(quatConjugate(firstBody.orientation), secondBody.orientation),
+    );
+    const angle = len(vec3);
+    if (angle > joint.cone)
+      applyAngular(
+        firstBody,
+        secondBody,
+        scale(rotate(firstBody.orientation, vec3), (angle - joint.cone) / angle),
+      );
   }
   // The joint centre: the two bodies' anchors meet.
-  const r1 = rotate(p.orientation, j.inParent);
-  const r2 = rotate(c.orientation, j.inChild);
-  const gap = sub(add(c.position, r2), add(p.position, r1));
-  applyPositional(p, r1, c, r2, gap);
+  const r1 = rotate(firstBody.orientation, joint.inParent);
+  const r2 = rotate(secondBody.orientation, joint.inChild);
+  const gap = sub(add(secondBody.position, r2), add(firstBody.position, r1));
+  applyPositional(firstBody, r1, secondBody, r2, gap);
 };
 
 /** A capsule end against the ground: pushed out, and held by friction against sliding. */
-const solveGround = (rd: Ragdoll, b: CapsuleBody, end: Vec3) => {
-  const r = rotate(b.orientation, end);
-  const at = add(b.position, r);
-  const depth = b.radius - at.y;
+const solveGround = (rd: Ragdoll, other: CapsuleBody, end: Vec3) => {
+  const vec3 = rotate(other.orientation, end);
+  const at = add(other.position, vec3);
+  const depth = other.radius - at.y;
   if (depth <= 0) return;
-  applyPositional(b, r, null, v3(0, 0, 0), v3(0, depth, 0));
+  applyPositional(other, vec3, null, v3(0, 0, 0), v3(0, depth, 0));
   // Static friction: undo the sideways slide of the contact point this substep, as far as it holds.
-  const was = add(b.previous.position, rotate(b.previous.orientation, end));
-  const r2 = rotate(b.orientation, end);
-  const now = add(b.position, r2);
+  const was = add(other.previous.position, rotate(other.previous.orientation, end));
+  const r2 = rotate(other.orientation, end);
+  const now = add(other.position, r2);
   const slide = v3(now.x - was.x, 0, now.z - was.z);
-  const s = len(slide);
-  if (s < 1e-9) return;
-  const k = Math.min(1, (rd.friction * depth) / s);
-  applyPositional(b, r2, null, v3(0, 0, 0), scale(slide, -k));
+  const lenValue = len(slide);
+  if (lenValue < 1e-9) return;
+  const smallest = Math.min(1, (rd.friction * depth) / lenValue);
+  applyPositional(other, r2, null, v3(0, 0, 0), scale(slide, -smallest));
 };
 
 /** Muscles also damp: the relative turn rate between parent and child bleeds away. */
-const dampJoint = (rd: Ragdoll, j: Joint, h: number) => {
-  if (j.muscle.omega <= 0 || j.muscle.zeta <= 0) return;
-  const p = rd.bodies[j.parent]!;
-  const c = rd.bodies[j.child]!;
-  const rel = sub(c.angularVelocity, p.angularVelocity);
-  const n = len(rel);
-  if (n < 1e-9) return;
-  const u = scale(rel, 1 / n);
-  const w = weight(p, null, u) + weight(c, null, u);
+const dampJoint = (rd: Ragdoll, joint: Joint, h: number) => {
+  if (joint.muscle.omega <= 0 || joint.muscle.zeta <= 0) return;
+  const firstBody = rd.bodies[joint.parent]!;
+  const secondBody = rd.bodies[joint.child]!;
+  const rel = sub(secondBody.angularVelocity, firstBody.angularVelocity);
+  const count = len(rel);
+  if (count < 1e-9) return;
+  const vec3 = scale(rel, 1 / count);
+  const sum = weight(firstBody, null, vec3) + weight(secondBody, null, vec3);
   // Damping torque 2ζω·load, taken implicitly over the substep.
-  const load = j.muscle.load ?? 1 / w;
-  const ch = 2 * j.muscle.zeta * j.muscle.omega * load * h;
-  const impulse = scale(u, (n * ch) / (1 + w * ch));
-  p.angularVelocity = add(p.angularVelocity, invInertia(p, impulse));
-  c.angularVelocity = sub(c.angularVelocity, invInertia(c, impulse));
+  const load = joint.muscle.load ?? 1 / sum;
+  const ch = 2 * joint.muscle.zeta * joint.muscle.omega * load * h;
+  const impulse = scale(vec3, (count * ch) / (1 + sum * ch));
+  firstBody.angularVelocity = add(firstBody.angularVelocity, invInertia(firstBody, impulse));
+  secondBody.angularVelocity = sub(secondBody.angularVelocity, invInertia(secondBody, impulse));
 };
 
 /** Advances the ragdoll `dt` seconds in `substeps` substeps. */
 export const stepRagdoll = (rd: Ragdoll, dt: number, substeps = 20) => {
   if (dt <= 0) return;
-  const h = dt / substeps;
-  for (let s = 0; s < substeps; s++) {
-    for (const b of rd.bodies) {
-      b.previous = { position: b.position, orientation: b.orientation };
-      b.velocity = v3(b.velocity.x, b.velocity.y - rd.gravity * h, b.velocity.z);
-      b.position = add(b.position, scale(b.velocity, h));
-      b.orientation = spin(b.orientation, scale(b.angularVelocity, h));
+  const quotient = dt / substeps;
+  for (let value = 0; value < substeps; value++) {
+    for (const body of rd.bodies) {
+      body.previous = { position: body.position, orientation: body.orientation };
+      body.velocity = v3(body.velocity.x, body.velocity.y - rd.gravity * quotient, body.velocity.z);
+      body.position = add(body.position, scale(body.velocity, quotient));
+      body.orientation = spin(body.orientation, scale(body.angularVelocity, quotient));
     }
-    for (const j of rd.joints) solveJoint(rd, j, h);
+    for (const joint of rd.joints) solveJoint(rd, joint, quotient);
     // The support: the root pulled towards where the animation has it.
     const sup = rd.support;
     if (sup.muscle.omega > 0) {
       const root = rd.bodies[rd.root]!;
-      const w2 = sup.muscle.omega * sup.muscle.omega * h * h;
+      const w2 = sup.muscle.omega * sup.muscle.omega * quotient * quotient;
       // Held as if it carried the whole body's mass and inertia.
       const mass = sup.mass ?? root.mass;
       const inertia = sup.inertia ?? (root.inertia.x + root.inertia.y + root.inertia.z) / 3;
@@ -353,32 +388,35 @@ export const stepRagdoll = (rd: Ragdoll, dt: number, substeps = 20) => {
       const err = rotationVector(quatMultiply(sup.orientation, quatConjugate(root.orientation)));
       applyAngular(root, null, err, 1 / (inertia * w2));
     }
-    for (const b of rd.bodies) {
-      solveGround(rd, b, b.a);
-      solveGround(rd, b, b.b);
+    for (const body of rd.bodies) {
+      solveGround(rd, body, body.a);
+      solveGround(rd, body, body.b);
     }
-    for (const b of rd.bodies) {
-      b.velocity = scale(sub(b.position, b.previous.position), 1 / h);
-      const dq = quatMultiply(b.orientation, quatConjugate(b.previous.orientation));
-      b.angularVelocity = scale(rotationVector(dq), 1 / h);
+    for (const body of rd.bodies) {
+      body.velocity = scale(sub(body.position, body.previous.position), 1 / quotient);
+      const dq = quatMultiply(body.orientation, quatConjugate(body.previous.orientation));
+      body.angularVelocity = scale(rotationVector(dq), 1 / quotient);
     }
-    for (const j of rd.joints) dampJoint(rd, j, h);
+    for (const joint of rd.joints) dampJoint(rd, joint, quotient);
     if (sup.muscle.omega > 0 && sup.muscle.zeta > 0) {
       const root = rd.bodies[rd.root]!;
-      const c = 2 * sup.muscle.zeta * sup.muscle.omega * h;
+      const product = 2 * sup.muscle.zeta * sup.muscle.omega * quotient;
       const mass = sup.mass ?? root.mass;
-      const linear = (c * mass) / root.mass;
+      const linear = (product * mass) / root.mass;
       root.velocity = scale(root.velocity, 1 / (1 + linear));
       const iRoot = (root.inertia.x + root.inertia.y + root.inertia.z) / 3;
-      const angular = (c * (sup.inertia ?? iRoot)) / iRoot;
+      const angular = (product * (sup.inertia ?? iRoot)) / iRoot;
       root.angularVelocity = scale(root.angularVelocity, 1 / (1 + angular));
     }
   }
 };
 
-/** A blow: impulse `j` (N s) at world point `at` on body `i`. */
-export const strike = (rd: Ragdoll, i: number, at: Vec3, j: Vec3) => {
-  const b = rd.bodies[i]!;
-  b.velocity = add(b.velocity, scale(j, 1 / b.mass));
-  b.angularVelocity = add(b.angularVelocity, invInertia(b, cross(sub(at, b.position), j)));
+/** A blow: impulse `vec3` (N s) at world point `at` on body `index`. */
+export const strike = (rd: Ragdoll, index: number, at: Vec3, vec3: Vec3) => {
+  const body = rd.bodies[index]!;
+  body.velocity = add(body.velocity, scale(vec3, 1 / body.mass));
+  body.angularVelocity = add(
+    body.angularVelocity,
+    invInertia(body, cross(sub(at, body.position), vec3)),
+  );
 };

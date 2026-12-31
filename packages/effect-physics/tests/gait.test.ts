@@ -4,9 +4,13 @@ import * as Gait from "../src/Gait.ts";
 const DT = 1 / 60;
 
 /** Goals as a simple animation would give them: each foot under its hip, down. */
-const standing = (x: number, z: number, heading: number): [Gait.Goal, Gait.Goal] => {
-  const side = (s: number): Gait.Goal => ({
-    at: { x: x - Math.cos(heading) * 0.1 * s, y: 0, z: z + Math.sin(heading) * 0.1 * s },
+const standing = (xCoord: number, zCoord: number, heading: number): [Gait.Goal, Gait.Goal] => {
+  const side = (scale: number): Gait.Goal => ({
+    at: {
+      x: xCoord - Math.cos(heading) * 0.1 * scale,
+      y: 0,
+      z: zCoord + Math.sin(heading) * 0.1 * scale,
+    },
     heading,
     down: true,
   });
@@ -19,7 +23,10 @@ const walk = (
   seconds: number,
   mode: Gait.Mode,
 ) => {
-  const w = Gait.newWalker({ t: 0, ...path(0) }, standing(path(0).x, path(0).z, path(0).heading));
+  const walker = Gait.newWalker(
+    { t: 0, ...path(0) },
+    standing(path(0).x, path(0).z, path(0).heading),
+  );
   const events: Array<Gait.FootEvent> = [];
   // Where each planted foot first touched down; NaN while it is in the air.
   const landed = [
@@ -27,22 +34,29 @@ const walk = (
     { x: Number.NaN, z: Number.NaN },
   ];
   let slip = 0;
-  for (let t = DT; t < seconds; t += DT) {
-    const p = path(t);
-    assert.isTrue(Gait.moveBody(w, { t, ...p }, mode));
-    Gait.stepFeet(w, standing(p.x, p.z, p.heading), Gait.DEFAULT_SETTINGS, events);
-    w.feet.forEach((f, i) => {
-      if (!f.planted) {
-        landed[i] = { x: Number.NaN, z: Number.NaN };
+  for (let time = DT; time < seconds; time += DT) {
+    const pathResult = path(time);
+    assert.isTrue(Gait.moveBody(walker, { t: time, ...pathResult }, mode));
+    Gait.stepFeet(
+      walker,
+      standing(pathResult.x, pathResult.z, pathResult.heading),
+      Gait.DEFAULT_SETTINGS,
+      events,
+    );
+    walker.feet.forEach((foot, index) => {
+      if (!foot.planted) {
+        landed[index] = { x: Number.NaN, z: Number.NaN };
         return;
       }
-      const at = Number.isNaN(landed[i].x) ? { x: f.target.x, z: f.target.z } : landed[i];
-      landed[i] = at;
-      slip = Math.max(slip, Math.hypot(f.target.x - at.x, f.target.z - at.z));
-      assert.strictEqual(f.target.y, 0);
+      const at = Number.isNaN(landed[index].x)
+        ? { x: foot.target.x, z: foot.target.z }
+        : landed[index];
+      landed[index] = at;
+      slip = Math.max(slip, Math.hypot(foot.target.x - at.x, foot.target.z - at.z));
+      assert.strictEqual(foot.target.y, 0);
     });
   }
-  return { w, events, slip };
+  return { w: walker, events, slip };
 };
 
 describe("Gait", () => {
@@ -60,56 +74,67 @@ describe("Gait", () => {
 
   for (const speed of [1.3, 3, 5, 8])
     it(`planted feet stay put at ${speed} m/s, one footfall a step`, () => {
-      const { events, slip } = walk((t) => ({ x: 0, z: speed * t, heading: 0 }), 4, "Gait");
+      const { events, slip } = walk((time) => ({ x: 0, z: speed * time, heading: 0 }), 4, "Gait");
       assert.strictEqual(slip, 0);
-      const downs = events.filter((e) => e.contact === "Down").slice(2);
-      for (const [a, b] of downs.slice(1).map((b, i) => [downs[i], b] as const)) {
-        assert.notStrictEqual(a.foot, b.foot);
-        assert.closeTo(Math.hypot(b.x - a.x, b.z - a.z), Gait.strideLengthAt(speed) / 2, 0.05);
-        assert.closeTo(b.t - a.t, 0.5 / Gait.cadenceAt(speed), 0.03);
+      const downs = events.filter((event) => event.contact === "Down").slice(2);
+      for (const [firstFootEvent, secondFootEvent] of downs
+        .slice(1)
+        .map((down, index) => [downs[index], down] as const)) {
+        assert.notStrictEqual(firstFootEvent.foot, secondFootEvent.foot);
+        assert.closeTo(
+          Math.hypot(secondFootEvent.x - firstFootEvent.x, secondFootEvent.z - firstFootEvent.z),
+          Gait.strideLengthAt(speed) / 2,
+          0.05,
+        );
+        assert.closeTo(secondFootEvent.t - firstFootEvent.t, 0.5 / Gait.cadenceAt(speed), 0.03);
       }
     });
 
   it("landing forces grow with speed and push the ground along the run", () => {
-    const easy = walk((t) => ({ x: 0, z: 3 * t, heading: 0 }), 3, "Gait").events;
-    const fast = walk((t) => ({ x: 0, z: 8 * t, heading: 0 }), 3, "Gait").events;
+    const easy = walk((time) => ({ x: 0, z: 3 * time, heading: 0 }), 3, "Gait").events;
+    const fast = walk((time) => ({ x: 0, z: 8 * time, heading: 0 }), 3, "Gait").events;
     const peak = (es: ReadonlyArray<Gait.FootEvent>) =>
-      Math.max(...es.filter((e) => e.contact === "Down").map((e) => e.vertical));
+      Math.max(
+        ...es
+          .filter((footEvent) => footEvent.contact === "Down")
+          .map((footEvent) => footEvent.vertical),
+      );
     assert.isAbove(peak(fast), peak(easy));
-    for (const e of fast) if (e.contact === "Down" && e.t > 0.5) assert.isAbove(e.fz, 0);
+    for (const footEvent of fast)
+      if (footEvent.contact === "Down" && footEvent.t > 0.5) assert.isAbove(footEvent.fz, 0);
   });
 
   it("turns on the spot by pivoting and stepping", () => {
-    const { w, events, slip } = walk(
-      (t) => ({ x: 0, z: 0, heading: Math.PI * Math.min(1, t) }),
-      2,
-      "Free",
-    );
+    const {
+      w: walker,
+      events,
+      slip,
+    } = walk((time) => ({ x: 0, z: 0, heading: Math.PI * Math.min(1, time) }), 2, "Free");
     assert.strictEqual(slip, 0);
-    const downs = events.filter((e) => e.contact === "Down");
+    const downs = events.filter((event) => event.contact === "Down");
     assert.isAtLeast(downs.length, 2);
-    for (const e of downs) assert.strictEqual(e.kind, "Step");
-    for (const f of w.feet) assert.isTrue(f.planted);
+    for (const down of downs) assert.strictEqual(down.kind, "Step");
+    for (const foot of walker.feet) assert.isTrue(foot.planted);
   });
 
   it("takes off and lands again with a footfall", () => {
-    const w = Gait.newWalker({ t: 0, x: 0, z: 0, heading: 0 }, standing(0, 0, 0));
+    const walker = Gait.newWalker({ t: 0, x: 0, z: 0, heading: 0 }, standing(0, 0, 0));
     const events: Array<Gait.FootEvent> = [];
-    Gait.takeOff(w, standing(0, 0, 0), events);
+    Gait.takeOff(walker, standing(0, 0, 0), events);
     assert.deepStrictEqual(
-      events.map((e) => e.contact),
+      events.map((event) => event.contact),
       ["Up", "Up"],
     );
-    Gait.moveBody(w, { t: 0.4, x: 0, z: 0.5, heading: 0 }, "Free");
-    Gait.stepFeet(w, standing(0, 0.5, 0), Gait.DEFAULT_SETTINGS, events);
+    Gait.moveBody(walker, { t: 0.4, x: 0, z: 0.5, heading: 0 }, "Free");
+    Gait.stepFeet(walker, standing(0, 0.5, 0), Gait.DEFAULT_SETTINGS, events);
     assert.deepStrictEqual(
-      events.slice(2).map((e) => e.contact),
+      events.slice(2).map((event) => event.contact),
       ["Down", "Down"],
     );
   });
 
   it("reports a jump in the body's place so the caller can start again", () => {
-    const w = Gait.newWalker({ t: 0, x: 0, z: 0, heading: 0 }, standing(0, 0, 0));
-    assert.isFalse(Gait.moveBody(w, { t: DT, x: 30, z: 0, heading: 0 }, "Gait"));
+    const walker = Gait.newWalker({ t: 0, x: 0, z: 0, heading: 0 }, standing(0, 0, 0));
+    assert.isFalse(Gait.moveBody(walker, { t: DT, x: 30, z: 0, heading: 0 }, "Gait"));
   });
 });

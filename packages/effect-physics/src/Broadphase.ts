@@ -28,7 +28,7 @@ export const makePairs = (capacity = 64): Pairs => ({
   second: new Uint32Array(capacity),
 });
 
-const push = (pairs: Pairs, a: number, b: number): void => {
+const push = (pairs: Pairs, value: number, amount: number): void => {
   if (pairs.count === pairs.first.length) {
     const first = new Uint32Array(pairs.first.length * 2);
     const second = new Uint32Array(pairs.first.length * 2);
@@ -37,28 +37,29 @@ const push = (pairs: Pairs, a: number, b: number): void => {
     pairs.first = first;
     pairs.second = second;
   }
-  pairs.first[pairs.count] = a < b ? a : b;
-  pairs.second[pairs.count] = a < b ? b : a;
+  pairs.first[pairs.count] = value < amount ? value : amount;
+  pairs.second[pairs.count] = value < amount ? amount : value;
   pairs.count++;
 };
 
-const overlaps = (bounds: Bounds, i: number, j: number): boolean => {
+const overlaps = (bounds: Bounds, index: number, innerIndex: number): boolean => {
   const { max, min } = bounds;
   return (
-    min.x[i] <= max.x[j] &&
-    min.x[j] <= max.x[i] &&
-    min.y[i] <= max.y[j] &&
-    min.y[j] <= max.y[i] &&
-    min.z[i] <= max.z[j] &&
-    min.z[j] <= max.z[i]
+    min.x[index] <= max.x[innerIndex] &&
+    min.x[innerIndex] <= max.x[index] &&
+    min.y[index] <= max.y[innerIndex] &&
+    min.y[innerIndex] <= max.y[index] &&
+    min.z[index] <= max.z[innerIndex] &&
+    min.z[innerIndex] <= max.z[index]
   );
 };
 
 /** Every overlapping pair among the first `count` rows, by testing all of them: for reference and small sets. */
 export const bruteForce = (out: Pairs, bounds: Bounds, count: number): Pairs => {
   out.count = 0;
-  for (let i = 0; i < count; i++)
-    for (let j = i + 1; j < count; j++) if (overlaps(bounds, i, j)) push(out, i, j);
+  for (let index = 0; index < count; index++)
+    for (let innerIndex = index + 1; innerIndex < count; innerIndex++)
+      if (overlaps(bounds, index, innerIndex)) push(out, index, innerIndex);
   return out;
 };
 
@@ -85,8 +86,10 @@ export const makeSpatialHash = (cellSize: number, buckets = 4096): SpatialHash =
   };
 };
 
-const bucketOf = (x: number, y: number, z: number, mask: number): number =>
-  ((Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0) & mask;
+const bucketOf = (xCoord: number, yCoord: number, zCoord: number, mask: number): number =>
+  ((Math.imul(xCoord, 73856093) ^ Math.imul(yCoord, 19349663) ^ Math.imul(zCoord, 83492791)) >>>
+    0) &
+  mask;
 
 /**
  * Every overlapping pair among the first `count` rows, through the hash: each
@@ -105,15 +108,16 @@ export const spatialHash = (
   // each, using `starts[b]` as its cursor and restoring it after.
   starts.fill(0);
   const entries = place(hash, bounds, count, false);
-  for (let b = 1; b < starts.length; b++) starts[b] += starts[b - 1];
+  for (let bound = 1; bound < starts.length; bound++) starts[bound] += starts[bound - 1];
   if (hash.objects.length < entries) {
     hash.objects = new Uint32Array(entries * 2);
     hash.cells = new Int32Array(entries * 6);
   }
   place(hash, bounds, count, true);
-  for (let b = starts.length - 1; b > 0; b--) starts[b] = starts[b - 1];
+  for (let bound = starts.length - 1; bound > 0; bound--) starts[bound] = starts[bound - 1];
   starts[0] = 0;
-  for (let b = 0; b < starts.length - 1; b++) collect(out, hash, bounds, starts[b], starts[b + 1]);
+  for (let bound = 0; bound < starts.length - 1; bound++)
+    collect(out, hash, bounds, starts[bound], starts[bound + 1]);
   return out;
 };
 
@@ -125,27 +129,27 @@ export const spatialHash = (
 const place = (hash: SpatialHash, bounds: Bounds, count: number, fill: boolean): number => {
   const { cells, objects, starts } = hash;
   const mask = starts.length - 2;
-  const s = hash.cellSize;
+  const cellSize = hash.cellSize;
   const { max, min } = bounds;
   let entries = 0;
-  for (let i = 0; i < count; i++) {
-    const x1 = Math.floor(max.x[i] / s);
-    const y1 = Math.floor(max.y[i] / s);
-    const z1 = Math.floor(max.z[i] / s);
-    for (let x = Math.floor(min.x[i] / s); x <= x1; x++)
-      for (let y = Math.floor(min.y[i] / s); y <= y1; y++)
-        for (let z = Math.floor(min.z[i] / s); z <= z1; z++) {
+  for (let index = 0; index < count; index++) {
+    const x1 = Math.floor(max.x[index] / cellSize);
+    const y1 = Math.floor(max.y[index] / cellSize);
+    const z1 = Math.floor(max.z[index] / cellSize);
+    for (let xCoord = Math.floor(min.x[index] / cellSize); xCoord <= x1; xCoord++)
+      for (let yCoord = Math.floor(min.y[index] / cellSize); yCoord <= y1; yCoord++)
+        for (let zCoord = Math.floor(min.z[index] / cellSize); zCoord <= z1; zCoord++) {
           entries++;
-          const bucket = bucketOf(x, y, z, mask);
+          const bucket = bucketOf(xCoord, yCoord, zCoord, mask);
           if (!fill) {
             starts[bucket + 1]++;
             continue;
           }
-          const e = starts[bucket]++;
-          objects[e] = i;
-          cells[e * 3] = x;
-          cells[e * 3 + 1] = y;
-          cells[e * 3 + 2] = z;
+          const exponent = starts[bucket]++;
+          objects[exponent] = index;
+          cells[exponent * 3] = xCoord;
+          cells[exponent * 3 + 1] = yCoord;
+          cells[exponent * 3 + 2] = zCoord;
         }
   }
   return entries;
@@ -154,35 +158,44 @@ const place = (hash: SpatialHash, bounds: Bounds, count: number, fill: boolean):
 /** The pairs among entries `from` to `to` (one bucket) that share a cell and first overlap there. */
 const collect = (out: Pairs, hash: SpatialHash, bounds: Bounds, from: number, to: number): void => {
   const { cells, objects } = hash;
-  for (let e = from; e < to; e++)
-    for (let f = e + 1; f < to; f++) {
-      const x = cells[e * 3];
-      const y = cells[e * 3 + 1];
-      const z = cells[e * 3 + 2];
+  for (let exponent = from; exponent < to; exponent++)
+    for (let factor = exponent + 1; factor < to; factor++) {
+      const cell = cells[exponent * 3];
+      const yCoord = cells[exponent * 3 + 1];
+      const zCoord = cells[exponent * 3 + 2];
       // Another cell that hashed into this bucket.
-      if (cells[f * 3] !== x || cells[f * 3 + 1] !== y || cells[f * 3 + 2] !== z) continue;
-      const i = objects[e];
-      const j = objects[f];
-      if (overlaps(bounds, i, j) && firstCell(hash, bounds, i, j, x, y, z)) push(out, i, j);
+      if (
+        cells[factor * 3] !== cell ||
+        cells[factor * 3 + 1] !== yCoord ||
+        cells[factor * 3 + 2] !== zCoord
+      )
+        continue;
+      const firstObject = objects[exponent];
+      const secondObject = objects[factor];
+      if (
+        overlaps(bounds, firstObject, secondObject) &&
+        firstCell(hash, bounds, firstObject, secondObject, cell, yCoord, zCoord)
+      )
+        push(out, firstObject, secondObject);
     }
 };
 
-/** Whether cell `(x, y, z)` holds the low corner of boxes `i` and `j`'s overlap. */
+/** Whether cell `(x, y, z)` holds the low corner of boxes `index` and `innerIndex`'s overlap. */
 const firstCell = (
   hash: SpatialHash,
   bounds: Bounds,
-  i: number,
-  j: number,
-  x: number,
-  y: number,
-  z: number,
+  index: number,
+  innerIndex: number,
+  xCoord: number,
+  yCoord: number,
+  zCoord: number,
 ): boolean => {
-  const s = hash.cellSize;
+  const cellSize = hash.cellSize;
   const { min } = bounds;
   return (
-    Math.floor(Math.max(min.x[i], min.x[j]) / s) === x &&
-    Math.floor(Math.max(min.y[i], min.y[j]) / s) === y &&
-    Math.floor(Math.max(min.z[i], min.z[j]) / s) === z
+    Math.floor(Math.max(min.x[index], min.x[innerIndex]) / cellSize) === xCoord &&
+    Math.floor(Math.max(min.y[index], min.y[innerIndex]) / cellSize) === yCoord &&
+    Math.floor(Math.max(min.z[index], min.z[innerIndex]) / cellSize) === zCoord
   );
 };
 
@@ -222,28 +235,32 @@ export const sweepAndPrune = (
       sweep.order = new Uint32Array(count * 2);
       sweep.sorted = new Float64Array(count * 12);
     }
-    for (let i = 0; i < count; i++) sweep.order[i] = i;
+    for (let index = 0; index < count; index++) sweep.order[index] = index;
     sweep.count = count;
   }
   const { order } = sweep;
   sortBy(order, bounds.min.x, count);
   const sorted = gather(sweep, bounds, count);
-  const n = sweep.order.length;
-  for (let i = 0; i < count; i++) {
-    const reach = sorted[n + i];
-    const loY = sorted[2 * n + i];
-    const hiY = sorted[3 * n + i];
-    const loZ = sorted[4 * n + i];
-    const hiZ = sorted[5 * n + i];
+  const orderLength = sweep.order.length;
+  for (let index = 0; index < count; index++) {
+    const reach = sorted[orderLength + index];
+    const loY = sorted[2 * orderLength + index];
+    const hiY = sorted[3 * orderLength + index];
+    const loZ = sorted[4 * orderLength + index];
+    const hiZ = sorted[5 * orderLength + index];
     // Sorted by min.x, so every row reached overlaps row i along x.
-    for (let j = i + 1; j < count && !(sorted[j] > reach); j++)
+    for (
+      let innerIndex = index + 1;
+      innerIndex < count && !(sorted[innerIndex] > reach);
+      innerIndex++
+    )
       if (
-        sorted[2 * n + j] <= hiY &&
-        loY <= sorted[3 * n + j] &&
-        sorted[4 * n + j] <= hiZ &&
-        loZ <= sorted[5 * n + j]
+        sorted[2 * orderLength + innerIndex] <= hiY &&
+        loY <= sorted[3 * orderLength + innerIndex] &&
+        sorted[4 * orderLength + innerIndex] <= hiZ &&
+        loZ <= sorted[5 * orderLength + innerIndex]
       )
-        push(out, order[i], order[j]);
+        push(out, order[index], order[innerIndex]);
   }
   return out;
 };
@@ -251,30 +268,30 @@ export const sweepAndPrune = (
 /** The rows' bounds copied into sorted order, six runs of `order.length`. */
 const gather = (sweep: SweepAndPrune, bounds: Bounds, count: number): Float64Array => {
   const { order, sorted } = sweep;
-  const n = order.length;
+  const orderLength = order.length;
   const { max, min } = bounds;
-  for (let i = 0; i < count; i++) {
-    const row = order[i];
-    sorted[i] = min.x[row];
-    sorted[n + i] = max.x[row];
-    sorted[2 * n + i] = min.y[row];
-    sorted[3 * n + i] = max.y[row];
-    sorted[4 * n + i] = min.z[row];
-    sorted[5 * n + i] = max.z[row];
+  for (let index = 0; index < count; index++) {
+    const row = order[index];
+    sorted[index] = min.x[row];
+    sorted[orderLength + index] = max.x[row];
+    sorted[2 * orderLength + index] = min.y[row];
+    sorted[3 * orderLength + index] = max.y[row];
+    sorted[4 * orderLength + index] = min.z[row];
+    sorted[5 * orderLength + index] = max.z[row];
   }
   return sorted;
 };
 
 /** Insertion sort of `order`'s first `count` rows by `key`: nearly linear when nearly sorted. */
 const sortBy = (order: Uint32Array, key: ArrayLike<number>, count: number): void => {
-  for (let i = 1; i < count; i++) {
-    const row = order[i];
-    const k = key[row];
-    let j = i - 1;
-    while (j >= 0 && key[order[j]] > k) {
-      order[j + 1] = order[j];
-      j--;
+  for (let index = 1; index < count; index++) {
+    const row = order[index];
+    const keyEntry = key[row];
+    let difference = index - 1;
+    while (difference >= 0 && key[order[difference]] > keyEntry) {
+      order[difference + 1] = order[difference];
+      difference--;
     }
-    order[j + 1] = row;
+    order[difference + 1] = row;
   }
 };

@@ -29,51 +29,69 @@ export const Record = Schema.Struct({
 export type Record = typeof Record.Type;
 
 /** A new quaternion, the identity unless given components (`f64` unless stated). */
-export const make = (x = 0, y = 0, z = 0, w = 1, precision: Precision = "f64"): Quaternion =>
-  set(alloc(4, precision), x, y, z, w);
+export const make = (
+  xCoord = 0,
+  yCoord = 0,
+  zCoord = 0,
+  wCoord = 1,
+  precision: Precision = "f64",
+): Quaternion => set(alloc(4, precision), xCoord, yCoord, zCoord, wCoord);
 
-export const clone = (q: ReadonlyFloats): Quaternion => make(q[0], q[1], q[2], q[3]);
+export const clone = (quaternion: ReadonlyFloats): Quaternion =>
+  make(quaternion[0], quaternion[1], quaternion[2], quaternion[3]);
 
-export const set = (out: Quaternion, x: number, y: number, z: number, w: number): Quaternion => {
-  out[0] = x;
-  out[1] = y;
-  out[2] = z;
-  out[3] = w;
+export const set = (
+  out: Quaternion,
+  xCoord: number,
+  yCoord: number,
+  zCoord: number,
+  wCoord: number,
+): Quaternion => {
+  out[0] = xCoord;
+  out[1] = yCoord;
+  out[2] = zCoord;
+  out[3] = wCoord;
   return out;
 };
 
-export const copy = (out: Quaternion, q: ReadonlyFloats): Quaternion =>
-  set(out, q[0], q[1], q[2], q[3]);
+export const copy = (out: Quaternion, quaternion: ReadonlyFloats): Quaternion =>
+  set(out, quaternion[0], quaternion[1], quaternion[2], quaternion[3]);
 
 export const identity = (out: Quaternion): Quaternion => set(out, 0, 0, 0, 1);
 
 export const fromArray = (out: Quaternion, array: ReadonlyFloats, offset = 0): Quaternion =>
   set(out, array[offset], array[offset + 1], array[offset + 2], array[offset + 3]);
 
-export const toArray = <A extends Floats>(q: ReadonlyFloats, array: A, offset = 0): A => {
-  array[offset] = q[0];
-  array[offset + 1] = q[1];
-  array[offset + 2] = q[2];
-  array[offset + 3] = q[3];
+export const toArray = <A extends Floats>(quaternion: ReadonlyFloats, array: A, offset = 0): A => {
+  array[offset] = quaternion[0];
+  array[offset + 1] = quaternion[1];
+  array[offset + 2] = quaternion[2];
+  array[offset + 3] = quaternion[3];
   return array;
 };
 
-export const toRecord = (q: ReadonlyFloats): Record => ({ x: q[0], y: q[1], z: q[2], w: q[3] });
+export const toRecord = (quaternion: ReadonlyFloats): Record => ({
+  x: quaternion[0],
+  y: quaternion[1],
+  z: quaternion[2],
+  w: quaternion[3],
+});
 
-export const fromRecord = (out: Quaternion, r: Record): Quaternion => set(out, r.x, r.y, r.z, r.w);
+export const fromRecord = (out: Quaternion, result: Record): Quaternion =>
+  set(out, result.x, result.y, result.z, result.w);
 
-/** The rotation of Euler angles `e` (`[x, y, z]`, radians) applied in `order`. */
+/** The rotation of Euler angles `elements` (`[x, y, z]`, radians) applied in `order`. */
 export const setFromEuler = (
   out: Quaternion,
-  e: ReadonlyFloats,
+  elements: ReadonlyFloats,
   order: EulerOrder = "XYZ",
 ): Quaternion => {
-  const c1 = Math.cos(e[0] / 2),
-    c2 = Math.cos(e[1] / 2),
-    c3 = Math.cos(e[2] / 2);
-  const s1 = Math.sin(e[0] / 2),
-    s2 = Math.sin(e[1] / 2),
-    s3 = Math.sin(e[2] / 2);
+  const c1 = Math.cos(elements[0] / 2),
+    c2 = Math.cos(elements[1] / 2),
+    c3 = Math.cos(elements[2] / 2);
+  const s1 = Math.sin(elements[0] / 2),
+    s2 = Math.sin(elements[1] / 2),
+    s3 = Math.sin(elements[2] / 2);
   switch (order) {
     case "XYZ":
       return set(
@@ -132,36 +150,48 @@ export const setFromAxisAngle = (
   axis: ReadonlyFloats,
   angle: number,
 ): Quaternion => {
-  const s = Math.sin(angle / 2);
-  return set(out, axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(angle / 2));
+  const sine = Math.sin(angle / 2);
+  return set(out, axis[0] * sine, axis[1] * sine, axis[2] * sine, Math.cos(angle / 2));
 };
 
 /** The rotation in the upper 3×3 of a column-major 4×4 matrix, which must be unscaled. */
-export const setFromRotationMatrix = (out: Quaternion, m: ReadonlyFloats): Quaternion => {
-  const m11 = m[0],
-    m12 = m[4],
-    m13 = m[8];
-  const m21 = m[1],
-    m22 = m[5],
-    m23 = m[9];
-  const m31 = m[2],
-    m32 = m[6],
-    m33 = m[10];
+export const setFromRotationMatrix = (out: Quaternion, matrix: ReadonlyFloats): Quaternion => {
+  const m11 = matrix[0],
+    m12 = matrix[4],
+    m13 = matrix[8];
+  const m21 = matrix[1],
+    m22 = matrix[5],
+    m23 = matrix[9];
+  const m31 = matrix[2],
+    m32 = matrix[6],
+    m33 = matrix[10];
   const trace = m11 + m22 + m33;
   if (trace > 0) {
-    const s = 0.5 / Math.sqrt(trace + 1);
-    return set(out, (m32 - m23) * s, (m13 - m31) * s, (m21 - m12) * s, 0.25 / s);
+    const quotient = 0.5 / Math.sqrt(trace + 1);
+    return set(
+      out,
+      (m32 - m23) * quotient,
+      (m13 - m31) * quotient,
+      (m21 - m12) * quotient,
+      0.25 / quotient,
+    );
   }
   if (m11 > m22 && m11 > m33) {
-    const s = 2 * Math.sqrt(1 + m11 - m22 - m33);
-    return set(out, 0.25 * s, (m12 + m21) / s, (m13 + m31) / s, (m32 - m23) / s);
+    const scale = 2 * Math.sqrt(1 + m11 - m22 - m33);
+    return set(out, 0.25 * scale, (m12 + m21) / scale, (m13 + m31) / scale, (m32 - m23) / scale);
   }
   if (m22 > m33) {
-    const s = 2 * Math.sqrt(1 + m22 - m11 - m33);
-    return set(out, (m12 + m21) / s, 0.25 * s, (m23 + m32) / s, (m13 - m31) / s);
+    const scale = 2 * Math.sqrt(1 + m22 - m11 - m33);
+    return set(out, (m12 + m21) / scale, 0.25 * scale, (m23 + m32) / scale, (m13 - m31) / scale);
   }
-  const s = 2 * Math.sqrt(1 + m33 - m11 - m22);
-  return set(out, (m13 + m31) / s, (m23 + m32) / s, 0.25 * s, (m21 - m12) / s);
+  const product = 2 * Math.sqrt(1 + m33 - m11 - m22);
+  return set(
+    out,
+    (m13 + m31) / product,
+    (m23 + m32) / product,
+    0.25 * product,
+    (m21 - m12) / product,
+  );
 };
 
 /** The shortest rotation taking unit vector `from` onto unit vector `to`. */
@@ -176,52 +206,62 @@ export const setFromUnitVectors = (
   const tx = to[0],
     ty = to[1],
     tz = to[2];
-  const r = fx * tx + fy * ty + fz * tz + 1;
-  if (r < 1e-8)
+  const sum = fx * tx + fy * ty + fz * tz + 1;
+  if (sum < 1e-8)
     // Opposite: a half turn about any perpendicular axis.
     return normalize(
       out,
       Math.abs(fx) > Math.abs(fz) ? set(out, -fy, fx, 0, 0) : set(out, 0, -fz, fy, 0),
     );
-  return normalize(out, set(out, fy * tz - fz * ty, fz * tx - fx * tz, fx * ty - fy * tx, r));
+  return normalize(out, set(out, fy * tz - fz * ty, fz * tx - fx * tz, fx * ty - fy * tx, sum));
 };
 
-export const dot = (a: ReadonlyFloats, b: ReadonlyFloats): number =>
-  a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+export const dot = (left: ReadonlyFloats, right: ReadonlyFloats): number =>
+  left[0] * right[0] + left[1] * right[1] + left[2] * right[2] + left[3] * right[3];
 
-export const lengthSq = (q: ReadonlyFloats): number => dot(q, q);
+export const lengthSq = (quaternion: ReadonlyFloats): number => dot(quaternion, quaternion);
 
-export const length = (q: ReadonlyFloats): number => Math.sqrt(lengthSq(q));
+export const length = (quaternion: ReadonlyFloats): number => Math.sqrt(lengthSq(quaternion));
 
-/** `q` scaled to unit length, or the identity when `q` is zero. */
-export const normalize = (out: Quaternion, q: ReadonlyFloats): Quaternion => {
-  const l = length(q);
-  if (l === 0) return identity(out);
-  const k = 1 / l;
-  return set(out, q[0] * k, q[1] * k, q[2] * k, q[3] * k);
+/** `quaternion` scaled to unit length, or the identity when `quaternion` is zero. */
+export const normalize = (out: Quaternion, quaternion: ReadonlyFloats): Quaternion => {
+  const lengthValue = length(quaternion);
+  if (lengthValue === 0) return identity(out);
+  const quotient = 1 / lengthValue;
+  return set(
+    out,
+    quaternion[0] * quotient,
+    quaternion[1] * quotient,
+    quaternion[2] * quotient,
+    quaternion[3] * quotient,
+  );
 };
 
 /** The conjugate: the inverse of a unit quaternion. */
-export const conjugate = (out: Quaternion, q: ReadonlyFloats): Quaternion =>
-  set(out, -q[0], -q[1], -q[2], q[3]);
+export const conjugate = (out: Quaternion, quaternion: ReadonlyFloats): Quaternion =>
+  set(out, -quaternion[0], -quaternion[1], -quaternion[2], quaternion[3]);
 
 /** The inverse rotation (of a unit quaternion, as three.js). */
 export const invert = conjugate;
 
 /** The angle between two unit quaternions' rotations, in radians. */
-export const angleTo = (a: ReadonlyFloats, b: ReadonlyFloats): number =>
-  2 * Math.acos(Math.abs(clamp(dot(a, b), -1, 1)));
+export const angleTo = (left: ReadonlyFloats, right: ReadonlyFloats): number =>
+  2 * Math.acos(Math.abs(clamp(dot(left, right), -1, 1)));
 
-/** `a·b`: the rotation `b` followed by `a` (three.js's `multiplyQuaternions`). */
-export const multiply = (out: Quaternion, a: ReadonlyFloats, b: ReadonlyFloats): Quaternion => {
-  const ax = a[0],
-    ay = a[1],
-    az = a[2],
-    aw = a[3];
-  const bx = b[0],
-    by = b[1],
-    bz = b[2],
-    bw = b[3];
+/** `a·b`: the rotation `second` followed by `first` (three.js's `multiplyQuaternions`). */
+export const multiply = (
+  out: Quaternion,
+  first: ReadonlyFloats,
+  second: ReadonlyFloats,
+): Quaternion => {
+  const ax = first[0],
+    ay = first[1],
+    az = first[2],
+    aw = first[3];
+  const bx = second[0],
+    by = second[1],
+    bz = second[2],
+    bw = second[3];
   return set(
     out,
     ax * bw + aw * bx + ay * bz - az * by,
@@ -232,24 +272,24 @@ export const multiply = (out: Quaternion, a: ReadonlyFloats, b: ReadonlyFloats):
 };
 
 /**
- * Spherical interpolation from `a` to `b` by `t`, along the shorter arc
+ * Spherical interpolation from `first` to `second` by `time`, along the shorter arc
  * (three.js's `slerpQuaternions`). Rotations less than about 3.6° apart are
  * interpolated linearly and renormalised, which is indistinguishable and stable.
  */
 export const slerp = (
   out: Quaternion,
-  a: ReadonlyFloats,
-  b: ReadonlyFloats,
-  t: number,
+  first: ReadonlyFloats,
+  second: ReadonlyFloats,
+  time: number,
 ): Quaternion => {
-  const ax = a[0],
-    ay = a[1],
-    az = a[2],
-    aw = a[3];
-  let bx = b[0],
-    by = b[1],
-    bz = b[2],
-    bw = b[3];
+  const ax = first[0],
+    ay = first[1],
+    az = first[2],
+    aw = first[3];
+  let bx = second[0],
+    by = second[1],
+    bz = second[2],
+    bw = second[3];
   let cos = ax * bx + ay * by + az * bz + aw * bw;
   if (cos < 0) {
     bx = -bx;
@@ -259,37 +299,43 @@ export const slerp = (
     cos = -cos;
   }
   if (cos >= 0.9995) {
-    const s = 1 - t;
+    const difference = 1 - time;
     return normalize(
       out,
-      set(out, ax * s + bx * t, ay * s + by * t, az * s + bz * t, aw * s + bw * t),
+      set(
+        out,
+        ax * difference + bx * time,
+        ay * difference + by * time,
+        az * difference + bz * time,
+        aw * difference + bw * time,
+      ),
     );
   }
   const theta = Math.acos(cos);
   const sin = Math.sin(theta);
-  const ka = Math.sin((1 - t) * theta) / sin;
-  const kb = Math.sin(t * theta) / sin;
+  const ka = Math.sin((1 - time) * theta) / sin;
+  const kb = Math.sin(time * theta) / sin;
   return set(out, ax * ka + bx * kb, ay * ka + by * kb, az * ka + bz * kb, aw * ka + bw * kb);
 };
 
-/** `a` turned towards `b` by at most `step` radians. */
+/** `first` turned towards `second` by at most `step` radians. */
 export const rotateTowards = (
   out: Quaternion,
-  a: ReadonlyFloats,
-  b: ReadonlyFloats,
+  first: ReadonlyFloats,
+  second: ReadonlyFloats,
   step: number,
 ): Quaternion => {
-  const angle = angleTo(a, b);
-  return angle === 0 ? copy(out, a) : slerp(out, a, b, Math.min(1, step / angle));
+  const angle = angleTo(first, second);
+  return angle === 0 ? copy(out, first) : slerp(out, first, second, Math.min(1, step / angle));
 };
 
 /**
- * `q` turned by the angular velocity `omega` (radians per second, about the
- * frame `q` maps into) for `dt` seconds, renormalised.
+ * `quaternion` turned by the angular velocity `omega` (radians per second, about the
+ * frame `quaternion` maps into) for `dt` seconds, renormalised.
  */
 export const integrate = (
   out: Quaternion,
-  q: ReadonlyFloats,
+  quaternion: ReadonlyFloats,
   omega: ReadonlyFloats,
   dt: number,
 ): Quaternion => {
@@ -298,15 +344,15 @@ export const integrate = (
     wz = omega[2];
   const rate = Math.sqrt(wx * wx + wy * wy + wz * wz);
   const angle = rate * dt;
-  if (angle < 1e-12) return copy(out, q);
-  const s = Math.sin(angle / 2) / rate;
-  const qx = q[0],
-    qy = q[1],
-    qz = q[2],
-    qw = q[3];
-  const dx = wx * s,
-    dy = wy * s,
-    dz = wz * s,
+  if (angle < 1e-12) return copy(out, quaternion);
+  const quotient = Math.sin(angle / 2) / rate;
+  const qx = quaternion[0],
+    qy = quaternion[1],
+    qz = quaternion[2],
+    qw = quaternion[3];
+  const dx = wx * quotient,
+    dy = wy * quotient,
+    dz = wz * quotient,
     dw = Math.cos(angle / 2);
   return normalize(
     out,
@@ -320,4 +366,5 @@ export const integrate = (
   );
 };
 
-export const equals = (a: ReadonlyFloats, b: ReadonlyFloats): boolean => equalsN(a, b, 4);
+export const equals = (left: ReadonlyFloats, right: ReadonlyFloats): boolean =>
+  equalsN(left, right, 4);

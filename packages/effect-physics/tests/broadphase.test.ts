@@ -3,23 +3,23 @@ import * as Broadphase from "../src/Broadphase.ts";
 import * as Vector3Columns from "../src/Vector3Columns.ts";
 
 const lcg = (seed: number) => {
-  let s = seed >>> 0;
+  let shifted = seed >>> 0;
   return () => {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-    return s / 4294967296;
+    shifted = (Math.imul(shifted, 1664525) + 1013904223) >>> 0;
+    return shifted / 4294967296;
   };
 };
 
 const randomBounds = (count: number, seed: number, spread = 10, size = 1) => {
   const next = lcg(seed);
   const bounds = { min: Vector3Columns.make(count), max: Vector3Columns.make(count) };
-  for (let i = 0; i < count; i++) {
+  for (let index = 0; index < count; index++) {
     for (const axis of ["x", "y", "z"] as const) {
       const lo = (next() - 0.5) * spread;
       // Mostly small boxes, a few large ones spanning many cells.
-      const extent = (i % 25 === 0 ? 4 : 1) * size * next();
-      bounds.min[axis][i] = lo;
-      bounds.max[axis][i] = lo + extent;
+      const extent = (index % 25 === 0 ? 4 : 1) * size * next();
+      bounds.min[axis][index] = lo;
+      bounds.max[axis][index] = lo + extent;
     }
   }
   return bounds;
@@ -28,8 +28,8 @@ const randomBounds = (count: number, seed: number, spread = 10, size = 1) => {
 const sorted = (pairs: Broadphase.Pairs) =>
   Array.from(
     { length: pairs.count },
-    (_, i) => pairs.first[i] * 100_000 + pairs.second[i],
-  ).toSorted((a, b) => a - b);
+    (_, index) => pairs.first[index] * 100_000 + pairs.second[index],
+  ).toSorted((left, index) => left - index);
 
 describe("broadphase", () => {
   it("the spatial hash and sweep-and-prune find exactly the brute-force pairs", () => {
@@ -70,11 +70,11 @@ describe("broadphase", () => {
     const sweep = Broadphase.makeSweepAndPrune();
     const hash = Broadphase.makeSpatialHash(1, 256);
     for (let frame = 0; frame < 20; frame++) {
-      for (let i = 0; i < count; i++)
+      for (let index = 0; index < count; index++)
         for (const axis of ["x", "y", "z"] as const) {
-          const d = (next() - 0.5) * 0.3;
-          bounds.min[axis][i] += d;
-          bounds.max[axis][i] += d;
+          const product = (next() - 0.5) * 0.3;
+          bounds.min[axis][index] += product;
+          bounds.max[axis][index] += product;
         }
       const expected = sorted(Broadphase.bruteForce(Broadphase.makePairs(), bounds, count));
       assert.deepStrictEqual(
@@ -87,15 +87,15 @@ describe("broadphase", () => {
 
   it("reports each pair once, smaller index first, and touching boxes as overlapping", () => {
     const bounds = { min: Vector3Columns.make(3), max: Vector3Columns.make(3) };
-    for (const [i, x] of [
+    for (const [index, xCoord] of [
       [0, 0],
       [1, 1],
       [2, 0.5],
     ] as const) {
-      bounds.min.x[i] = x;
-      bounds.max.x[i] = x + 1;
-      bounds.max.y[i] = 1;
-      bounds.max.z[i] = 1;
+      bounds.min.x[index] = xCoord;
+      bounds.max.x[index] = xCoord + 1;
+      bounds.max.y[index] = 1;
+      bounds.max.z[index] = 1;
     }
     const pairs = Broadphase.spatialHash(
       Broadphase.makePairs(),
